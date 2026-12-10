@@ -3,11 +3,7 @@ package ir.zirgozar.aether
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import androidx.core.content.FileProvider
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -16,9 +12,9 @@ object AppUpdater {
     fun getCurrentVersionName(context: Context): String {
         return try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-            pi.versionName ?: "8.0.0"
+            pi.versionName ?: "10.1.0"
         } catch (_: Throwable) {
-            "8.0.0"
+            "10.1.0"
         }
     }
 
@@ -59,7 +55,7 @@ object AppUpdater {
                 put("latestTag", tag)
                 put("apkUrl", apkUrl)
                 put("hasUpdate", hasUpdate)
-                put("message", if (hasUpdate) "نسخه جدید $tag (شامل جدیدترین هسته‌ها) آماده نصب است!" else "برنامه و هسته‌ها در آخرین نسخه ($current) هستند.")
+                put("message", if (hasUpdate) "نسخه جدید $tag (شامل جدیدترین هسته‌ها) آماده دانلود است!" else "برنامه و هسته‌ها در آخرین نسخه ($current) هستند.")
             }
         } catch (t: Throwable) {
             JSONObject().apply {
@@ -72,37 +68,17 @@ object AppUpdater {
     }
 
     fun downloadAndInstallApk(context: Context, apkUrl: String): Pair<Boolean, String> {
-        if (apkUrl.isBlank()) return Pair(false, "لینک دانلود فایل APK یافت نشد.")
+        if (apkUrl.isBlank() || !apkUrl.startsWith("https://")) {
+            return Pair(false, "لینک امن دانلود فایل APK یافت نشد.")
+        }
         return try {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(dir, "zirgozar-update.apk")
-            val tmpFile = File(dir, "zirgozar-update.tmp")
-
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20000
-                readTimeout = 90000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Zirgozar-Mobile/8.0")
-            }
-            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            conn.inputStream.use { input -> FileOutputStream(tmpFile).use { output -> input.copyTo(output) } }
-            conn.disconnect()
-            if (tmpFile.length() < 500_000L) {
-                tmpFile.delete()
-                throw IllegalStateException("فایل دانلود شده ناقص است.")
-            }
-            if (apkFile.exists()) apkFile.delete()
-            tmpFile.renameTo(apkFile)
-
-            val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            Pair(true, "فایل آپدیت دانلود شد؛ پنجره نصب اندروید باز شد.")
+            Pair(true, "لینک دانلود نسخه جدید در مرورگر باز شد؛ پس از اتمام دانلود روی فایل بزنید تا آپدیت شود.")
         } catch (t: Throwable) {
-            Pair(false, "خطا در دانلود یا نصب آپدیت: ${t.message}")
+            Pair(false, "خطا در باز کردن لینک دانلود: ${t.message}")
         }
     }
 }

@@ -374,9 +374,9 @@ class MainActivity : AppCompatActivity() {
                     val t0 = SystemClock.elapsedRealtime()
                     val conn = if (VpnStateStore.status == "CONNECTED") {
                         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))
-                        URL("http://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection
+                        URL("https://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection
                     } else {
-                        URL("http://www.gstatic.com/generate_204").openConnection() as HttpURLConnection
+                        URL("https://www.gstatic.com/generate_204").openConnection() as HttpURLConnection
                     }
                     conn.connectTimeout = 5000
                     conn.readTimeout = 5000

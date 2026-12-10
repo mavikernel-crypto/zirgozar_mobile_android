@@ -91,10 +91,11 @@ class ZirgozarVpnService : VpnService() {
         val mySession = sessionSeq.incrementAndGet()
         ZirgozarTileService.requestSync(this)
         ZirgozarWidgetProvider.updateAllWidgets(this)
-        ZirgozarWidgetProvider.updateAllWidgets(this)
 
         workerThread = Thread {
             var triggerFailover = false
+            var accRx = 0L
+            var accTx = 0L
             try {
                 val switchedNet = NetworkProfileManager.applyProfileForCurrentNetwork(this)
                 if (switchedNet != null) {
@@ -338,8 +339,6 @@ class ZirgozarVpnService : VpnService() {
                 // 4. Telemetry + Usage Accounting + Auto-Failover Watchdog Loop
                 var prevRx = 0L
                 var prevTx = 0L
-                var accRx = 0L
-                var accTx = 0L
                 var secCounter = 0
                 var failStreak = 0
 
@@ -406,6 +405,10 @@ class ZirgozarVpnService : VpnService() {
                     VpnStateStore.appendLog("[Error] ${t.message}")
                 }
             } finally {
+                if (accRx > 0L || accTx > 0L) {
+                    try { UsageStatsManager.recordDelta(this, accRx, accTx) } catch (_: Throwable) {}
+                    accRx = 0L; accTx = 0L
+                }
                 if (sessionSeq.get() == mySession) {
                     cleanupResources(keepStatus = triggerFailover)
                     if (triggerFailover && !stopping.get()) {

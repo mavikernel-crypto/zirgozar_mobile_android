@@ -172,7 +172,7 @@ object EndpointScanner {
     fun verifySocksConnectivity(port: Int): Boolean {
         return try {
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
-            val conn = (URL("http://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection).apply {
+            val conn = (URL("https://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection).apply {
                 connectTimeout = 4500
                 readTimeout = 4500
                 requestMethod = "GET"

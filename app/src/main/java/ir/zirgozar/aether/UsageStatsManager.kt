@@ -96,12 +96,38 @@ object UsageStatsManager {
     }
 
     fun fetchExitIpInfo(socksPort: Int): String {
-        return try {
-            val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
-            val conn = (URL("http://ip-api.com/json/?fields=status,country,countryCode,query").openConnection(proxy) as HttpURLConnection).apply {
+        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
+        // Primary HTTPS provider: ipwho.is
+        try {
+            val conn = (URL("https://ipwho.is/").openConnection(proxy) as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
+                setRequestProperty("User-Agent", "Zirgozar-Mobile/10.1")
+            }
+            if (conn.responseCode in 200..299) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val j = JSONObject(body)
+                if (j.optBoolean("success", false)) {
+                    val ip = j.optString("ip", "")
+                    val cc = j.optString("country_code", "").uppercase(Locale.US)
+                    val country = j.optString("country", "")
+                    val flag = countryCodeToFlag(cc)
+                    if (ip.isNotBlank()) return "$flag $country • $ip"
+                }
+            } else {
+                conn.disconnect()
+            }
+        } catch (_: Throwable) {
+        }
+        // Fallback HTTPS provider: api.ip.sb
+        return try {
+            val conn = (URL("https://api.ip.sb/geoip").openConnection(proxy) as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Zirgozar-Mobile/10.1")
             }
             if (conn.responseCode !in 200..299) {
                 conn.disconnect()
@@ -110,9 +136,8 @@ object UsageStatsManager {
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
             val j = JSONObject(body)
-            if (j.optString("status") != "success") return ""
-            val ip = j.optString("query", "")
-            val cc = j.optString("countryCode", "").uppercase(Locale.US)
+            val ip = j.optString("ip", "")
+            val cc = j.optString("country_code", "").uppercase(Locale.US)
             val country = j.optString("country", "")
             val flag = countryCodeToFlag(cc)
             if (ip.isNotBlank()) "$flag $country • $ip" else ""
