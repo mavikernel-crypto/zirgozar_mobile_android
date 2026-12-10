@@ -31,7 +31,8 @@ data class AetherConfig(
     val autoUpdate24h: Boolean = true,
     val githubRepo: String = "aminjamalibme-pixel/zirgozar-mobile",
     val perfProfile: String = "low",
-    val privacyShield: Boolean = false
+    val privacyShield: Boolean = false,
+    val chainMode: String = "off"
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -61,6 +62,7 @@ data class AetherConfig(
             put("githubRepo", githubRepo)
             put("perfProfile", perfProfile)
             put("privacyShield", privacyShield)
+            put("chainMode", chainMode)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -83,7 +85,7 @@ data class AetherConfig(
         return sb.toString()
     }
 
-    fun buildAetherCommand(aetherBin: File, stateDir: File, socksPort: Int, forceScanOnly: Boolean = false): List<String> {
+    fun buildAetherCommand(aetherBin: File, stateDir: File, socksPort: Int, forceScanOnly: Boolean = false, upstreamSocksPort: Int = 0): List<String> {
         val cmd = mutableListOf(
             aetherBin.absolutePath,
             "--config", File(stateDir, "identity.toml").absolutePath,
@@ -135,6 +137,10 @@ data class AetherConfig(
                 "mim" -> { cmd.add("--mim-inner"); cmd.add(innerPeer) }
             }
         }
+        if (upstreamSocksPort > 0) {
+            cmd.add("--upstream")
+            cmd.add("socks5://127.0.0.1:$upstreamSocksPort")
+        }
         return cmd
     }
 
@@ -171,7 +177,8 @@ data class AetherConfig(
                 autoUpdate24h = sp.getBoolean("autoUpdate24h", true),
                 githubRepo = sp.getString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile") ?: "aminjamalibme-pixel/zirgozar-mobile",
                 perfProfile = sp.getString("perfProfile", "low") ?: "low",
-                privacyShield = sp.getBoolean("privacyShield", false)
+                privacyShield = sp.getBoolean("privacyShield", false),
+                chainMode = sp.getString("chainMode", "off") ?: "off"
             )
         }
 
@@ -203,6 +210,7 @@ data class AetherConfig(
                 .putString("githubRepo", cfg.githubRepo)
                 .putString("perfProfile", cfg.perfProfile)
                 .putBoolean("privacyShield", cfg.privacyShield)
+                .putString("chainMode", cfg.chainMode)
                 .apply()
         }
 
@@ -234,7 +242,8 @@ data class AetherConfig(
                 autoUpdate24h = j.optBoolean("autoUpdate24h", true),
                 githubRepo = j.optString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile").trim().ifEmpty { "aminjamalibme-pixel/zirgozar-mobile" },
                 perfProfile = j.optString("perfProfile", "low"),
-                privacyShield = j.optBoolean("privacyShield", false)
+                privacyShield = j.optBoolean("privacyShield", false),
+                chainMode = j.optString("chainMode", "off")
             )
         }
 

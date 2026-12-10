@@ -102,31 +102,7 @@ object CoreManager {
         val tmpFile = File(coresDir, "${spec.id}.download")
 
         return try {
-            val latestTag = fetchLatestReleaseTag(spec.repo)
-            val cleanVer = latestTag.removePrefix("v")
-            val downloadUrl = when (coreId) {
-                "aether" -> if (arm64)
-                    "https://github.com/CluvexStudio/Aether/releases/download/$latestTag/aether-android-arm64.tar.gz"
-                else
-                    "https://github.com/CluvexStudio/Aether/releases/download/$latestTag/aether-android-armv7.tar.gz"
-                "xray" -> if (arm64)
-                    "https://github.com/XTLS/Xray-core/releases/download/$latestTag/Xray-android-arm64-v8a.zip"
-                else
-                    "https://github.com/XTLS/Xray-core/releases/download/$latestTag/Xray-android-arm32-v7a.zip"
-                "xray_patterniha" -> if (arm64)
-                    "https://github.com/patterniha/Xray-core/releases/download/$latestTag/Xray-android-arm64-v8a.zip"
-                else
-                    "https://github.com/patterniha/Xray-core/releases/download/$latestTag/Xray-android-arm32-v7a.zip"
-                "singbox" -> if (arm64)
-                    "https://github.com/SagerNet/sing-box/releases/download/$latestTag/sing-box-$cleanVer-android-arm64.tar.gz"
-                else
-                    "https://github.com/SagerNet/sing-box/releases/download/$latestTag/sing-box-$cleanVer-android-armv7.tar.gz"
-                "mihomo" -> if (arm64)
-                    "https://github.com/MetaCubeX/mihomo/releases/download/$latestTag/mihomo-android-arm64-v8-$latestTag.gz"
-                else
-                    "https://github.com/MetaCubeX/mihomo/releases/download/$latestTag/mihomo-android-armv7-$latestTag.gz"
-                else -> throw IllegalArgumentException("Unsupported core")
-            }
+            val (latestTag, downloadUrl) = fetchLatestAsset(spec.repo, coreId, arm64)
 
             downloadRaw(downloadUrl, tmpFile)
 
@@ -158,18 +134,37 @@ object CoreManager {
         }
     }
 
-    private fun fetchLatestReleaseTag(repo: String): String {
+    private fun fetchLatestAsset(repo: String, coreId: String, arm64: Boolean): Pair<String, String> {
         val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
-            readTimeout = 12000
+            readTimeout = 15000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Zirgozar-Mobile/7.0")
+            setRequestProperty("User-Agent", "Zirgozar-Mobile/10.0")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         conn.disconnect()
-        val tag = JSONObject(body).optString("tag_name")
+        val j = JSONObject(body)
+        val tag = j.optString("tag_name")
         if (tag.isBlank()) throw IllegalStateException("نسخه جدید یافت نشد")
-        return tag
+        val assets = j.optJSONArray("assets") ?: JSONArray()
+        val archKey = when (coreId) {
+            "xray", "xray_patterniha" -> if (arm64) "android-arm64" else "android-arm32"
+            else -> if (arm64) "android-arm64" else "android-armv7"
+        }
+        val ext = when (coreId) {
+            "xray", "xray_patterniha" -> ".zip"
+            "mihomo" -> ".gz"
+            else -> ".tar.gz"
+        }
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            val name = a.optString("name", "").lowercase()
+            if (name.contains(archKey) && name.endsWith(ext) && !name.endsWith(".dgst")) {
+                val url = a.optString("browser_download_url", "")
+                if (url.isNotBlank()) return Pair(tag, url)
+            }
+        }
+        throw IllegalStateException("فایل مناسب اندروید در آخرین انتشار $repo یافت نشد")
     }
 
     private fun downloadRaw(urlStr: String, out: File) {

@@ -218,6 +218,12 @@ class MainActivity : AppCompatActivity() {
         webView.onResume()
     }
 
+    override fun onDestroy() {
+        try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
+        try { webView.destroy() } catch (_: Throwable) {}
+        super.onDestroy()
+    }
+
     private fun launchVpnService() {
         val intent = Intent(this, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_START }
         ContextCompat.startForegroundService(this, intent)
@@ -473,6 +479,30 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getUsageAnalytics(): String = UsageStatsManager.getAnalyticsJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun clearUsageAnalytics(): Boolean {
+            UsageStatsManager.clearStats(this@MainActivity)
+            return true
+        }
+
+        @JavascriptInterface
+        fun getNetworkProfilesStatus(): String = NetworkProfileManager.getStatusJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun setAutoNetworkSwitch(enabled: Boolean): Boolean {
+            NetworkProfileManager.setAutoSwitchEnabled(this@MainActivity, enabled)
+            return true
+        }
+
+        @JavascriptInterface
+        fun saveCurrentToNetworkProfile(netType: String): Boolean {
+            NetworkProfileManager.saveProfileForNetwork(this@MainActivity, netType, AetherConfig.load(this@MainActivity))
+            return true
+        }
+
+        @JavascriptInterface
         fun exportBackup() {
             runOnUiThread {
                 backupExportLauncher.launch("zirgozar-mobile-backup.json")
@@ -538,6 +568,7 @@ class MainActivity : AppCompatActivity() {
                 put("uptimeSec", uptimeSec)
                 put("lastPingMs", VpnStateStore.lastPingMs)
                 put("lanProxyInfo", VpnStateStore.lanProxyInfo)
+                put("exitIpInfo", VpnStateStore.exitIpInfo)
                 put("logVer", curLogVer)
                 if (curLogVer != lastLogVer) {
                     put("logs", VpnStateStore.getLogsText())

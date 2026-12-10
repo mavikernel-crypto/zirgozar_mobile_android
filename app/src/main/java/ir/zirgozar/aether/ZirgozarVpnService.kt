@@ -18,6 +18,7 @@ import java.net.NetworkInterface
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 
 class ZirgozarVpnService : VpnService() {
@@ -29,6 +30,7 @@ class ZirgozarVpnService : VpnService() {
     private val stopping = AtomicBoolean(false)
     private val tproxyStarted = AtomicBoolean(false)
     private val lifecycleLock = ReentrantLock()
+    private val sessionSeq = AtomicLong(0L)
 
     companion object {
         const val ACTION_START = "ir.zirgozar.aether.START"
@@ -37,6 +39,7 @@ class ZirgozarVpnService : VpnService() {
         const val XRAY_SOCKS_PORT = 10808
         const val XRAY_HTTP_PORT = 10809
         private const val BACKEND_SOCKS_PORT = 10818
+        private const val CHAIN_UPSTREAM_PORT = 10819
         private const val CHANNEL_ID = "zirgozar_mobile_vpn"
         private const val NOTIF_ID = 101
     }
@@ -83,12 +86,20 @@ class ZirgozarVpnService : VpnService() {
         VpnStateStore.txSpeedBps = 0L
         VpnStateStore.lastPingMs = -1
         VpnStateStore.lanProxyInfo = ""
+        VpnStateStore.exitIpInfo = ""
         VpnStateStore.clearLogs()
+        val mySession = sessionSeq.incrementAndGet()
         ZirgozarTileService.requestSync(this)
+        ZirgozarWidgetProvider.updateAllWidgets(this)
+        ZirgozarWidgetProvider.updateAllWidgets(this)
 
         workerThread = Thread {
             var triggerFailover = false
             try {
+                val switchedNet = NetworkProfileManager.applyProfileForCurrentNetwork(this)
+                if (switchedNet != null) {
+                    VpnStateStore.appendLog("[Profile] پروفایل هوشمند «$switchedNet» به صورت خودکار اعمال شد.")
+                }
                 val cfg = AetherConfig.load(this)
                 val stateDir = File(filesDir, "aether_state").apply { mkdirs() }
                 val geoDir = TrafficManager.getGeoDir(this)
@@ -101,9 +112,16 @@ class ZirgozarVpnService : VpnService() {
                     ?: throw IllegalStateException("هسته مرکزی Xray در برنامه یافت نشد.")
                 val goMemEnv = mapOf("GOMEMLIMIT" to "38MiB", "GOGC" to "30")
 
+                val needAetherForChain = cfg.chainMode == "node_over_aether" &&
+                    (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha") &&
+                    cfg.customNodeLink.isNotBlank()
+                val needAetherOverNode = cfg.chainMode == "aether_over_node" &&
+                    cfg.activeEngine == "aether" &&
+                    cfg.customNodeLink.isNotBlank()
+
                 // 1. Launch backend core (Aether / sing-box / Mihomo)
-                when (cfg.activeEngine) {
-                    "aether" -> {
+                when {
+                    cfg.activeEngine == "aether" && !needAetherOverNode || needAetherForChain -> {
                         val aetherBin = CoreManager.resolveBinary(this, "aether")
                             ?: throw IllegalStateException("هسته Aether یافت نشد.")
                         val cmd = cfg.buildAetherCommand(aetherBin, stateDir, BACKEND_SOCKS_PORT, forceScanOnly = false)
@@ -123,7 +141,7 @@ class ZirgozarVpnService : VpnService() {
                         }
                         VpnStateStore.appendLog("[OK] هسته آزاد Aether آماده به کار شد.")
                     }
-                    "singbox" -> {
+                    cfg.activeEngine == "singbox" -> {
                         val sbBin = CoreManager.resolveBinary(this, "singbox")
                             ?: throw IllegalStateException("هسته sing-box یافت نشد.")
                         val sbJson = SingBoxConfigBuilder.buildConfig(cfg.customNodeLink, BACKEND_SOCKS_PORT)
@@ -149,7 +167,7 @@ class ZirgozarVpnService : VpnService() {
                         if (!sbReady || stopping.get()) throw IllegalStateException("هسته sing-box آماده نشد.")
                         VpnStateStore.appendLog("[OK] هسته sing-box آماده شد.")
                     }
-                    "mihomo" -> {
+                    cfg.activeEngine == "mihomo" -> {
                         val mihomoBin = CoreManager.resolveBinary(this, "mihomo")
                             ?: throw IllegalStateException("هسته Mihomo یافت نشد.")
                         val mihomoDir = File(filesDir, "mihomo_state").apply { mkdirs() }
@@ -176,7 +194,8 @@ class ZirgozarVpnService : VpnService() {
                     appCfg = cfg,
                     xraySocksPort = XRAY_SOCKS_PORT,
                     xrayHttpPort = XRAY_HTTP_PORT,
-                    backendSocksPort = BACKEND_SOCKS_PORT
+                    backendSocksPort = BACKEND_SOCKS_PORT,
+                    upstreamChainPort = if (needAetherOverNode) CHAIN_UPSTREAM_PORT else 0
                 )
                 val xrayConfigFile = File(cacheDir, "xray-routing.json")
                 xrayConfigFile.writeText(xrayConfigJson)
@@ -199,6 +218,24 @@ class ZirgozarVpnService : VpnService() {
                     Thread.sleep(250)
                 }
                 if (!xrayReady || stopping.get()) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
+
+                if (needAetherOverNode) {
+                    val aetherBin = CoreManager.resolveBinary(this, "aether")
+                        ?: throw IllegalStateException("هسته Aether یافت نشد.")
+                    val cmd = cfg.buildAetherCommand(aetherBin, stateDir, BACKEND_SOCKS_PORT, forceScanOnly = false, upstreamSocksPort = CHAIN_UPSTREAM_PORT)
+                    VpnStateStore.appendLog("[Chain] اجرای Aether روی سرور Xray (پورت زنجیره‌ای $CHAIN_UPSTREAM_PORT)...")
+                    val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir)
+                    backendProcess = proc
+                    pipeLogs(proc, "Aether-Chain")
+                    var ready = false
+                    for (i in 1..120) {
+                        if (stopping.get() || !proc.isAlive) break
+                        if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { ready = true; break }
+                        Thread.sleep(500)
+                    }
+                    if (!ready || stopping.get()) throw IllegalStateException("اتصال زنجیره‌ای Aether روی سرور آماده نشد.")
+                    VpnStateStore.appendLog("[OK] اتصال زنجیره‌ای Aether روی سرور برقرار شد.")
+                }
 
                 // 3. Build Android TUN Interface (IPv4 + IPv6 Leak Protection + Per-App Split Tunneling)
                 val builder = Builder()
@@ -283,10 +320,26 @@ class ZirgozarVpnService : VpnService() {
                 VpnStateStore.appendLog("[OK] اتصال کامل برقرار شد! تفکیک ترافیک ایران فعال است.")
                 updateNotification("متصل — زیرگذر ($engineLabel)")
                 ZirgozarTileService.requestSync(this)
+        ZirgozarWidgetProvider.updateAllWidgets(this)
+                ZirgozarWidgetProvider.updateAllWidgets(this)
 
-                // 4. Telemetry + Auto-Failover Watchdog Loop
+                // Fetch Exit IP & Country asynchronously through the active tunnel
+                Thread {
+                    val info = UsageStatsManager.fetchExitIpInfo(XRAY_SOCKS_PORT)
+                    if (info.isNotBlank() && sessionSeq.get() == mySession) {
+                        VpnStateStore.exitIpInfo = info
+                        VpnStateStore.appendLog("[Exit] خروجی فعلی: $info")
+                        ZirgozarTileService.requestSync(this)
+        ZirgozarWidgetProvider.updateAllWidgets(this)
+                        ZirgozarWidgetProvider.updateAllWidgets(this)
+                    }
+                }.start()
+
+                // 4. Telemetry + Usage Accounting + Auto-Failover Watchdog Loop
                 var prevRx = 0L
                 var prevTx = 0L
+                var accRx = 0L
+                var accTx = 0L
                 var secCounter = 0
                 var failStreak = 0
 
@@ -296,8 +349,12 @@ class ZirgozarVpnService : VpnService() {
                         if (stats != null && stats.size >= 4) {
                             val curTx = stats[1]
                             val curRx = stats[3]
-                            VpnStateStore.txSpeedBps = (curTx - prevTx).coerceAtLeast(0L)
-                            VpnStateStore.rxSpeedBps = (curRx - prevRx).coerceAtLeast(0L)
+                            val dTx = (curTx - prevTx).coerceAtLeast(0L)
+                            val dRx = (curRx - prevRx).coerceAtLeast(0L)
+                            VpnStateStore.txSpeedBps = dTx
+                            VpnStateStore.rxSpeedBps = dRx
+                            accTx += dTx
+                            accRx += dRx
                             prevTx = curTx
                             prevRx = curRx
                             VpnStateStore.txBytes = curTx
@@ -307,6 +364,13 @@ class ZirgozarVpnService : VpnService() {
                     }
 
                     secCounter++
+                    if (secCounter % 15 == 0 && (accRx > 0L || accTx > 0L)) {
+                        UsageStatsManager.recordDelta(this, accRx, accTx)
+                        accRx = 0L; accTx = 0L
+                    }
+                    if (secCounter % 5 == 0) {
+                        ZirgozarWidgetProvider.updateAllWidgets(this)
+                    }
                     if (cfg.autoFailover && secCounter >= 45 && secCounter % 45 == 0) {
                         val ok = EndpointScanner.verifySocksConnectivity(XRAY_SOCKS_PORT)
                         if (ok) {
@@ -342,12 +406,14 @@ class ZirgozarVpnService : VpnService() {
                     VpnStateStore.appendLog("[Error] ${t.message}")
                 }
             } finally {
-                cleanupResources(keepStatus = triggerFailover)
-                if (triggerFailover && !stopping.get()) {
-                    val retry = Intent(this, ZirgozarVpnService::class.java).apply { action = ACTION_RECONNECT }
-                    startService(retry)
-                } else {
-                    stopSelf()
+                if (sessionSeq.get() == mySession) {
+                    cleanupResources(keepStatus = triggerFailover)
+                    if (triggerFailover && !stopping.get()) {
+                        val retry = Intent(this, ZirgozarVpnService::class.java).apply { action = ACTION_RECONNECT }
+                        startService(retry)
+                    } else {
+                        stopSelf()
+                    }
                 }
             }
         }.apply { start() }
@@ -428,6 +494,7 @@ class ZirgozarVpnService : VpnService() {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
         }
         ZirgozarTileService.requestSync(this)
+        ZirgozarWidgetProvider.updateAllWidgets(this)
     }
 
     private fun stopVpn() {

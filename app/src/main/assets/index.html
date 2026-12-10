@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v9.0 Turbo</title>
+<title>زیرگذر موبایل — v10.0 Master</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -238,7 +238,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v9.0 Turbo • 4-Core Engine</span>
+        <span>v10.0 Master • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -271,6 +271,7 @@ pre.log-box {
         <span id="uptimeText" class="timer-pill">00:00:00</span>
       </div>
 
+      <div id="exitIpBanner" class="lan-banner" style="background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.32);color:#bae6fd;"></div>
       <div id="lanBanner" class="lan-banner"></div>
 
       <div class="hero-actions">
@@ -501,6 +502,33 @@ pre.log-box {
           <option value="high">حداکثری (High — مصرف رم بیشتر)</option>
         </select>
       </div>
+      <div class="field" style="margin-top:10px;margin-bottom:0;">
+        <label>🔗 اتصال زنجیره‌ای (Chain Proxy — عبور دو لایه)</label>
+        <select id="chainMode" onchange="saveForm(true)">
+          <option value="off">خاموش (اتصال مستقیم تک‌لایه)</option>
+          <option value="node_over_aether">سرور Xray/پترنیها روی Aether (رفع فیلتر IP سرور + بدون کپچا)</option>
+          <option value="aether_over_node">Aether (WARP) روی سرور Xray (مخفی‌سازی IP سرور)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>📶 پروفایل هوشمند شبکه (Wi-Fi / موبایل)</span>
+        <span class="engine-badge" id="curNetBadge">Wi-Fi</span>
+      </div>
+      <div class="switch-row">
+        <div class="switch-info"><span>سوئیچ خودکار تنظیمات با تغییر شبکه</span><small>اعمال خودکار بهترین تنظیمات هنگام تغییر بین Wi-Fi و دیتای موبایل</small></div>
+        <label class="switch"><input id="autoNetSwitch" type="checkbox" onchange="toggleAutoNetSwitch()"><span class="slider"></span></label>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:9px;line-height:1.7;">
+        <div>🏠 پروفایل Wi-Fi: <strong id="wifiProfLbl" style="color:#fff;">ذخیره نشده</strong></div>
+        <div>📱 پروفایل موبایل: <strong id="mobProfLbl" style="color:#fff;">ذخیره نشده</strong></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="saveNetProfile('wifi')">💾 ذخیره برای Wi-Fi</button>
+        <button class="btn btn-ok" onclick="saveNetProfile('mobile')">💾 ذخیره برای موبایل</button>
+      </div>
     </div>
 
     <div class="card">
@@ -551,6 +579,23 @@ pre.log-box {
 
   <!-- ==================== TAB 3: TRAFFIC & PER-APP SPLIT TUNNELING ==================== -->
   <div id="tab-traffic" class="tab-page">
+    <div class="card">
+      <div class="section-title">
+        <span>📊 آمار مصرف ترافیک (روزانه و ماهانه)</span>
+        <button class="btn btn-danger" style="flex:0;padding:3px 9px;font-size:10.5px;" onclick="clearUsageStats()">ریست آمار</button>
+      </div>
+      <div class="telemetry-grid" style="margin-bottom:12px;">
+        <div class="tele-box">
+          <div class="tele-top"><span>مصرف امروز</span><span>📅</span></div>
+          <span id="statToday" class="tele-speed">0 B</span>
+        </div>
+        <div class="tele-box">
+          <div class="tele-top"><span>مصرف ۳۰ روز اخیر</span><span>📈</span></div>
+          <span id="statMonth" class="tele-speed">0 B</span>
+        </div>
+      </div>
+      <div id="usageChart" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:96px;padding:8px 6px 2px 6px;background:rgba(7,11,20,0.55);border:1px solid var(--border);border-radius:14px;"></div>
+    </div>
     <div class="card">
       <div class="section-title">
         <span>📱 اسپلیت تونلینگ برنامه‌ها (Split Tunneling)</span>
@@ -694,6 +739,14 @@ pre.log-box {
     <div class="card">
       <h2 class="section-title">وضعیت ۵ هسته همراه برنامه</h2>
       <div id="coresList">در حال بارگذاری لیست هسته‌ها...</div>
+    </div>
+
+    <div class="card" style="text-align:center;">
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۰.۰ Master</div>
+      <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.6;">
+        ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
+      </div>
     </div>
   </div>
 </div>
@@ -841,7 +894,7 @@ function switchTab(name) {
     document.getElementById('nav-' + t).classList.toggle('active', t === name);
   });
   if (name === 'subs') loadSubs();
-  else if (name === 'traffic') { loadTraffic(); refreshGeoStatus(); loadInstalledApps(); }
+  else if (name === 'traffic') { loadTraffic(); refreshGeoStatus(); loadInstalledApps(); loadUsageChart(); }
   else if (name === 'cores') { loadCores(); if (window.ZirgozarAndroid) document.getElementById('appVerBadge').textContent = 'v' + ZirgozarAndroid.getAppVersion(); }
 }
 
@@ -923,6 +976,7 @@ function getFormPayload() {
     githubRepo: document.getElementById('githubRepo').value.trim() || 'aminjamalibme-pixel/zirgozar-mobile',
     perfProfile: document.getElementById('perfProfile').value || 'low',
     privacyShield: document.getElementById('privacyShield').checked,
+    chainMode: document.getElementById('chainMode').value || 'off',
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
     autoUpdate24h: document.getElementById('autoUpdate24h').checked
@@ -936,6 +990,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('pattnNodeLink').value = cfg.customNodeLink || '';
   document.getElementById('perfProfile').value = cfg.perfProfile || 'low';
   document.getElementById('privacyShield').checked = !!cfg.privacyShield;
+  document.getElementById('chainMode').value = cfg.chainMode || 'off';
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
   document.getElementById('transport').value = cfg.transport || 'h2';
@@ -1025,6 +1080,57 @@ function installAppUpdate() {
   ZirgozarAndroid.installAppUpdateAsync(pendingApkUrl);
 }
 function exportBackup() { if (window.ZirgozarAndroid) ZirgozarAndroid.exportBackup(); }
+
+function loadNetProfiles() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const p = JSON.parse(ZirgozarAndroid.getNetworkProfilesStatus());
+    document.getElementById('curNetBadge').textContent = p.currentNetworkLabel || 'Wi-Fi';
+    document.getElementById('autoNetSwitch').checked = !!p.autoSwitch;
+    document.getElementById('wifiProfLbl').textContent = p.wifiProfile || 'ذخیره نشده';
+    document.getElementById('mobProfLbl').textContent = p.mobileProfile || 'ذخیره نشده';
+  } catch (e) {}
+}
+function toggleAutoNetSwitch() {
+  if (!window.ZirgozarAndroid) return;
+  ZirgozarAndroid.setAutoNetworkSwitch(document.getElementById('autoNetSwitch').checked);
+  showToast('تنظیمات سوئیچ هوشمند شبکه ذخیره شد');
+}
+function saveNetProfile(netType) {
+  saveForm(false);
+  if (window.ZirgozarAndroid && ZirgozarAndroid.saveCurrentToNetworkProfile(netType)) {
+    loadNetProfiles();
+    showToast(netType === 'mobile' ? 'تنظیمات فعلی برای دیتای موبایل ذخیره شد' : 'تنظیمات فعلی برای Wi-Fi ذخیره شد');
+  }
+}
+
+function loadUsageChart() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const d = JSON.parse(ZirgozarAndroid.getUsageAnalytics());
+    document.getElementById('statToday').textContent = formatBytes(d.todayTotal || 0);
+    document.getElementById('statMonth').textContent = formatBytes(d.monthTotal || 0);
+    const days = d.last7Days || [];
+    const maxVal = Math.max(1, ...days.map(x => x.total || 0));
+    const chart = document.getElementById('usageChart');
+    chart.innerHTML = '';
+    days.forEach(item => {
+      const pct = Math.max(8, Math.round(((item.total || 0) / maxVal) * 100));
+      const col = document.createElement('div');
+      col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;';
+      col.innerHTML = `
+        <div style="width:100%;max-width:26px;height:${pct}%;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#38bdf8,#2563eb);" title="${esc(formatBytes(item.total || 0))}"></div>
+        <span style="font-size:9.5px;color:var(--muted);direction:ltr;">${esc(item.label)}</span>`;
+      chart.appendChild(col);
+    });
+  } catch (e) {}
+}
+function clearUsageStats() {
+  if (window.ZirgozarAndroid && ZirgozarAndroid.clearUsageAnalytics()) {
+    loadUsageChart();
+    showToast('آمار مصرف پاک شد');
+  }
+}
 
 function showQrModal() {
   const link = document.getElementById('linkInput').value.trim();
@@ -1434,6 +1540,13 @@ function pollStatus() {
     document.getElementById('rxTotal').textContent = 'کل: ' + formatBytes(st.rxBytes);
     document.getElementById('txTotal').textContent = 'کل: ' + formatBytes(st.txBytes);
 
+    const exitBox = document.getElementById('exitIpBanner');
+    if (st.exitIpInfo) {
+      exitBox.style.display = 'block';
+      exitBox.textContent = 'Exit -> ' + st.exitIpInfo;
+    } else {
+      exitBox.style.display = 'none';
+    }
     const lanBox = document.getElementById('lanBanner');
     if (st.lanProxyInfo) {
       lanBox.style.display = 'block';
@@ -1454,6 +1567,7 @@ function pollStatus() {
 }
 
 loadInitial();
+loadNetProfiles();
 setInterval(pollStatus, 1000);
 </script>
 </body>

@@ -13,6 +13,7 @@ object VpnStateStore {
     @Volatile var connectedAtMs: Long = 0L
     @Volatile var lastPingMs: Int = -1
     @Volatile var lanProxyInfo: String = ""
+    @Volatile var exitIpInfo: String = ""
 
     private val logs = CopyOnWriteArrayList<String>()
     private val logSeq = AtomicLong(0L)

@@ -9,7 +9,8 @@ object BackupManager {
     fun exportAllJson(context: Context): String {
         val root = JSONObject().apply {
             put("app", "ZirgozarMobile")
-            put("version", 8)
+            put("version", 10)
+            put("developer", "maviamin")
             put("exportedAt", System.currentTimeMillis())
             put("config", JSONObject(AetherConfig.load(context).toJson()))
             put("traffic", TrafficManager.load(context).toJson())

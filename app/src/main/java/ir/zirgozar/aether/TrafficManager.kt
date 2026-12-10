@@ -207,7 +207,8 @@ object TrafficManager {
         appCfg: AetherConfig,
         xraySocksPort: Int,
         xrayHttpPort: Int,
-        backendSocksPort: Int
+        backendSocksPort: Int,
+        upstreamChainPort: Int = 0
     ): String {
         ensureBundledGeo(context)
         val geoDir = getGeoDir(context)
@@ -227,7 +228,7 @@ object TrafficManager {
             val irDnsDoms = mutableListOf("regexp:.*\\.ir$")
             if (hasGeoSite) irDnsDoms.add(0, "geosite:ir")
             dnsServers.put(JSONObject().apply {
-                put("address", "1.1.1.1")
+                put("address", "localhost")
                 put("domains", JSONArray(irDnsDoms))
                 put("skipFallback", true)
             })
@@ -295,13 +296,47 @@ object TrafficManager {
         }
         root.put("inbounds", inbounds)
 
-        val proxyOutbound = when (appCfg.activeEngine) {
-            "xray", "patterniha" -> parseXrayOutbound(appCfg.customNodeLink) ?: socksBackendOutbound(backendSocksPort)
+        val isNodeOverAether = appCfg.chainMode == "node_over_aether" &&
+            (appCfg.activeEngine == "xray" || appCfg.activeEngine == "patterniha") &&
+            appCfg.customNodeLink.isNotBlank()
+
+        val isAetherOverNode = appCfg.chainMode == "aether_over_node" &&
+            appCfg.activeEngine == "aether" &&
+            appCfg.customNodeLink.isNotBlank() &&
+            upstreamChainPort > 0
+
+        val parsedCustom = if (appCfg.customNodeLink.isNotBlank()) parseXrayOutbound(appCfg.customNodeLink) else null
+
+        val proxyOutbound = when {
+            isNodeOverAether && parsedCustom != null -> {
+                parsedCustom.put("proxySettings", JSONObject().put("tag", "aether-entry"))
+                parsedCustom
+            }
+            (appCfg.activeEngine == "xray" || appCfg.activeEngine == "patterniha") && parsedCustom != null -> parsedCustom
             else -> socksBackendOutbound(backendSocksPort)
+        }
+
+        if (isAetherOverNode && parsedCustom != null) {
+            inbounds.put(JSONObject().apply {
+                put("tag", "chain-up-in")
+                put("listen", "127.0.0.1")
+                put("port", upstreamChainPort)
+                put("protocol", "socks")
+                put("settings", JSONObject().apply {
+                    put("auth", "noauth")
+                    put("udp", true)
+                })
+            })
         }
 
         val outbounds = JSONArray().apply {
             put(proxyOutbound)
+            if (isNodeOverAether) {
+                put(socksBackendOutbound(backendSocksPort).put("tag", "aether-entry"))
+            }
+            if (isAetherOverNode && parsedCustom != null) {
+                put(JSONObject(parsedCustom.toString()).put("tag", "chain-up-out"))
+            }
             put(JSONObject().apply {
                 put("tag", "direct")
                 put("protocol", "freedom")
@@ -316,6 +351,14 @@ object TrafficManager {
         root.put("outbounds", outbounds)
 
         val rules = JSONArray()
+
+        if (isAetherOverNode) {
+            rules.put(JSONObject().apply {
+                put("type", "field")
+                put("inboundTag", JSONArray(listOf("chain-up-in")))
+                put("outboundTag", "chain-up-out")
+            })
+        }
 
         // 1. Private & Local IPs -> direct
         val privateIps = mutableListOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")

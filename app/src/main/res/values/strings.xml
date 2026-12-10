@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">زیرگذر موبایل</string>
+    <string name="widget_description">کنترل سریع اتصال و وضعیت زیرگذر موبایل (maviamin)</string>
 </resources>
