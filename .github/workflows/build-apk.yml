@@ -1,4 +1,4 @@
-name: Build Zirgozar Mobile v6 APK
+name: Build Zirgozar Mobile v7 Ultimate APK
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Download Cores (Aether, Xray, Mihomo, tun2socks AAR) & Iran Geo Rules
+      - name: Download Cores (Aether, Xray, sing-box, Mihomo, tun2socks AAR) & Iran Geo Rules
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -33,7 +33,7 @@ jobs:
           mkdir -p app/src/main/jniLibs/armeabi-v7a
           mkdir -p app/src/main/assets/geo
           mkdir -p app/libs
-          mkdir -p /tmp/cores/aether64 /tmp/cores/aether32 /tmp/cores/xray64 /tmp/cores/xray32
+          mkdir -p /tmp/cores/aether64 /tmp/cores/aether32 /tmp/cores/xray64 /tmp/cores/xray32 /tmp/cores/sb64 /tmp/cores/sb32
 
           echo "1. Downloading CluvexStudio/Aether..."
           curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-arm64.tar.gz" -o /tmp/cores/aether-arm64.tar.gz
@@ -59,7 +59,23 @@ jobs:
             chmod 755 app/src/main/jniLibs/armeabi-v7a/libxray.so
           fi
 
-          echo "3. Downloading MetaCubeX/mihomo..."
+          echo "3. Downloading SagerNet/sing-box (Hysteria2, TUIC, WireGuard)..."
+          SB_TAG=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/SagerNet/sing-box/releases/latest" | grep '"tag_name"' | head -n 1 | cut -d '"' -f 4 || true)
+          SB_VER="${SB_TAG#v}"
+          if [ -n "$SB_VER" ]; then
+            if curl -fL "https://github.com/SagerNet/sing-box/releases/download/${SB_TAG}/sing-box-${SB_VER}-android-arm64.tar.gz" -o /tmp/cores/sb64.tar.gz; then
+              tar -xzf /tmp/cores/sb64.tar.gz -C /tmp/cores/sb64
+              cp "$(find /tmp/cores/sb64 -type f -name 'sing-box' | head -n 1)" app/src/main/jniLibs/arm64-v8a/libsingbox.so
+              chmod 755 app/src/main/jniLibs/arm64-v8a/libsingbox.so
+            fi
+            if curl -fL "https://github.com/SagerNet/sing-box/releases/download/${SB_TAG}/sing-box-${SB_VER}-android-armv7.tar.gz" -o /tmp/cores/sb32.tar.gz; then
+              tar -xzf /tmp/cores/sb32.tar.gz -C /tmp/cores/sb32
+              cp "$(find /tmp/cores/sb32 -type f -name 'sing-box' | head -n 1)" app/src/main/jniLibs/armeabi-v7a/libsingbox.so
+              chmod 755 app/src/main/jniLibs/armeabi-v7a/libsingbox.so
+            fi
+          fi
+
+          echo "4. Downloading MetaCubeX/mihomo..."
           MIHOMO_TAG=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" | grep '"tag_name"' | head -n 1 | cut -d '"' -f 4 || true)
           if [ -n "$MIHOMO_TAG" ]; then
             if curl -fL "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_TAG}/mihomo-android-arm64-v8-${MIHOMO_TAG}.gz" -o /tmp/cores/mihomo64.gz; then
@@ -68,10 +84,10 @@ jobs:
             fi
           fi
 
-          echo "4. Downloading official heiher/hev-socks5-tunnel Android AAR..."
+          echo "5. Downloading official heiher/hev-socks5-tunnel Android AAR..."
           curl -fL "https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel.aar" -o app/libs/hev-socks5-tunnel.aar
 
-          echo "5. Bundling Chocolate4U Iran GeoIP & Geosite Lite rules..."
+          echo "6. Bundling Chocolate4U Iran GeoIP & Geosite Lite rules..."
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geoip-lite.dat" -o app/src/main/assets/geo/geoip.dat || true
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geosite-lite.dat" -o app/src/main/assets/geo/geosite.dat || true
 
@@ -85,10 +101,10 @@ jobs:
 
       - name: Rename APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Zirgozar-Mobile-v6.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Zirgozar-Mobile-v7-Ultimate.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v6-APK
-          path: Zirgozar-Mobile-v6.apk
+          name: Zirgozar-Mobile-v7-Ultimate-APK
+          path: Zirgozar-Mobile-v7-Ultimate.apk
