@@ -17,6 +17,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,24 +26,46 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private val bgExecutor = Executors.newCachedThreadPool()
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            launchVpnService()
-        } else {
-            Toast.makeText(this, "برای اتصال باید مجوز VPN را تایید کنید.", Toast.LENGTH_LONG).show()
-        }
+        if (result.resultCode == Activity.RESULT_OK) launchVpnService()
+        else Toast.makeText(this, "برای اتصال باید مجوز VPN را تایید کنید.", Toast.LENGTH_LONG).show()
     }
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
+
+    private val qrScannerLauncher = registerForActivityResult(ScanContract()) { result ->
+        val raw = result.contents?.trim()
+        if (!raw.isNullOrEmpty()) {
+            handleImportedText(raw, "اسکن QR")
+        }
+    }
+
+    private val filePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        bgExecutor.execute {
+            try {
+                val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                if (content.isNotBlank()) {
+                    handleImportedText(content, "فایل انتخاب‌شده")
+                }
+            } catch (t: Throwable) {
+                emitJsEvent("toast", JSONObject().put("message", "خطا در خواندن فایل: ${t.message}"))
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,9 +74,7 @@ class MainActivity : AppCompatActivity() {
         TrafficManager.ensureBundledGeo(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
@@ -70,31 +92,89 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(ZirgozarBridge(), "ZirgozarAndroid")
         webView.loadUrl("file:///android_asset/index.html")
+
+        // Background 24h auto-update for subscriptions & Geo rules
+        val cfg = AetherConfig.load(this)
+        if (cfg.autoUpdate24h) {
+            bgExecutor.execute {
+                try {
+                    SubscriptionManager.refreshStaleSubscriptions(applicationContext)
+                    if (TrafficManager.needsAutoGeoUpdate(applicationContext)) {
+                        val src = TrafficManager.load(applicationContext).geoSource
+                        TrafficManager.updateGeoFiles(applicationContext, src)
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun handleImportedText(raw: String, sourceLabel: String) {
+        val trimmed = raw.trim()
+        val low = trimmed.lowercase()
+        val cur = AetherConfig.load(this)
+
+        when {
+            low.startsWith("http://") || low.startsWith("https://") -> {
+                emitJsEvent("toast", JSONObject().put("message", "در حال دریافت اشتراک از $sourceLabel..."))
+                bgExecutor.execute {
+                    val (ok, msg) = SubscriptionManager.addAndFetchSubscription(applicationContext, sourceLabel, trimmed)
+                    emitJsEvent("subs_updated", JSONObject().put("ok", ok).put("message", msg))
+                }
+            }
+            low.startsWith("aether://") -> {
+                val parsed = AetherConfig.parseAetherUri(trimmed, cur)
+                if (parsed != null) {
+                    AetherConfig.save(this, parsed)
+                    emitJsEvent("config_updated", JSONObject().put("message", "پروفایل Aether از $sourceLabel اعمال شد"))
+                }
+            }
+            low.contains("[interface]") && low.contains("[peer]") -> {
+                SubscriptionManager.importRawLinks(this, trimmed)
+                emitJsEvent("config_updated", JSONObject().put("message", "فایل WireGuard (.conf) وارد و روی sing-box فعال شد!"))
+            }
+            low.contains("proxies:") -> {
+                AetherConfig.save(this, cur.copy(activeEngine = "mihomo", mihomoConfig = trimmed))
+                emitJsEvent("config_updated", JSONObject().put("message", "فایل YAML روی هسته Mihomo بارگذاری شد!"))
+            }
+            else -> {
+                val added = SubscriptionManager.importRawLinks(this, trimmed)
+                if (added > 0) {
+                    val firstNode = SubscriptionManager.loadNodes(this).firstOrNull()
+                    if (firstNode != null) SubscriptionManager.activateNode(this, firstNode.id)
+                    emitJsEvent("subs_updated", JSONObject().put("ok", true).put("message", "$added سرور از $sourceLabel وارد شد!"))
+                    emitJsEvent("config_updated", JSONObject().put("message", ""))
+                } else {
+                    emitJsEvent("toast", JSONObject().put("message", "فرمت محتوای $sourceLabel پشتیبانی نمی‌شود."))
+                }
+            }
+        }
+    }
+
+    private fun emitJsEvent(event: String, payload: JSONObject) {
+        val encoded = JSONObject.quote(payload.toString())
+        runOnUiThread {
+            try {
+                webView.evaluateJavascript("window.__onAndroidEvent && window.__onAndroidEvent('$event', JSON.parse($encoded));", null)
+            } catch (_: Throwable) {}
+        }
     }
 
     private fun launchVpnService() {
-        val intent = Intent(this, ZirgozarVpnService::class.java).apply {
-            action = ZirgozarVpnService.ACTION_START
-        }
+        val intent = Intent(this, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_START }
         ContextCompat.startForegroundService(this, intent)
     }
 
     inner class ZirgozarBridge {
 
         @JavascriptInterface
-        fun getConfig(): String {
-            return AetherConfig.load(this@MainActivity).toJson()
-        }
+        fun getConfig(): String = AetherConfig.load(this@MainActivity).toJson()
 
         @JavascriptInterface
         fun saveConfig(jsonStr: String): Boolean {
             return try {
-                val cfg = AetherConfig.fromJson(jsonStr)
-                AetherConfig.save(this@MainActivity, cfg)
+                AetherConfig.save(this@MainActivity, AetherConfig.fromJson(jsonStr))
                 true
-            } catch (_: Throwable) {
-                false
-            }
+            } catch (_: Throwable) { false }
         }
 
         @JavascriptInterface
@@ -108,50 +188,49 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun importAetherLink(link: String): String {
             val trimmed = link.trim()
-            val cur = AetherConfig.load(this@MainActivity)
-            if (trimmed.startsWith("aether://", ignoreCase = true)) {
-                val parsed = AetherConfig.parseAetherUri(trimmed, cur) ?: return ""
-                AetherConfig.save(this@MainActivity, parsed)
-                return parsed.toJson()
-            } else if (
-                trimmed.startsWith("vless://", ignoreCase = true) ||
-                trimmed.startsWith("vmess://", ignoreCase = true) ||
-                trimmed.startsWith("trojan://", ignoreCase = true) ||
-                trimmed.startsWith("ss://", ignoreCase = true)
-            ) {
-                val added = SubscriptionManager.importRawLinks(this@MainActivity, trimmed)
-                val updated = cur.copy(activeEngine = "xray", customNodeLink = trimmed.lines().first().trim())
-                AetherConfig.save(this@MainActivity, updated)
-                if (added > 0) {
-                    Toast.makeText(this@MainActivity, "$added لینک به لیست سرورها اضافه شد.", Toast.LENGTH_SHORT).show()
+            if (trimmed.isEmpty()) return ""
+            handleImportedText(trimmed, "لینک")
+            return AetherConfig.load(this@MainActivity).toJson()
+        }
+
+        @JavascriptInterface
+        fun openQrScanner() {
+            runOnUiThread {
+                val opts = ScanOptions().apply {
+                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    setPrompt("کد QR کانفیگ یا لینک اشتراک را اسکن کنید")
+                    setBeepEnabled(false)
+                    setOrientationLocked(true)
                 }
-                return updated.toJson()
+                qrScannerLauncher.launch(opts)
             }
-            return ""
-        }
-
-        // --- Subscriptions & Nodes ---
-        @JavascriptInterface
-        fun getSubscriptionsState(): String {
-            return SubscriptionManager.getStateJson(this@MainActivity)
         }
 
         @JavascriptInterface
-        fun addSubscription(name: String, url: String): String {
-            val (ok, msg) = SubscriptionManager.addAndFetchSubscription(this@MainActivity, name, url)
-            return JSONObject().apply {
-                put("ok", ok)
-                put("message", msg)
-            }.toString()
+        fun openFileImporter() {
+            runOnUiThread {
+                filePickerLauncher.launch(arrayOf("*/*"))
+            }
+        }
+
+        // --- Async Subscriptions & Nodes (Non-blocking!) ---
+        @JavascriptInterface
+        fun getSubscriptionsState(): String = SubscriptionManager.getStateJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun addSubscriptionAsync(name: String, url: String) {
+            bgExecutor.execute {
+                val (ok, msg) = SubscriptionManager.addAndFetchSubscription(applicationContext, name, url)
+                emitJsEvent("subs_updated", JSONObject().put("ok", ok).put("message", msg))
+            }
         }
 
         @JavascriptInterface
-        fun refreshSubscription(subId: String): String {
-            val (ok, msg) = SubscriptionManager.refreshSubscription(this@MainActivity, subId)
-            return JSONObject().apply {
-                put("ok", ok)
-                put("message", msg)
-            }.toString()
+        fun refreshSubscriptionAsync(subId: String) {
+            bgExecutor.execute {
+                val (ok, msg) = SubscriptionManager.refreshSubscription(applicationContext, subId)
+                emitJsEvent("subs_updated", JSONObject().put("ok", ok).put("message", msg))
+            }
         }
 
         @JavascriptInterface
@@ -161,25 +240,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun importBulkLinks(rawText: String): Int {
-            return SubscriptionManager.importRawLinks(this@MainActivity, rawText)
-        }
-
-        @JavascriptInterface
         fun clearAllNodes(): Boolean {
             SubscriptionManager.clearAllNodes(this@MainActivity)
             return true
         }
 
         @JavascriptInterface
-        fun pingAllNodes(): Int {
-            return SubscriptionManager.pingAllNodes(this@MainActivity)
+        fun pingAllNodesAsync() {
+            bgExecutor.execute {
+                val okCount = SubscriptionManager.pingAllNodes(applicationContext)
+                emitJsEvent("ping_all_done", JSONObject().put("okCount", okCount))
+            }
         }
 
         @JavascriptInterface
-        fun selectFastestNode(): String {
-            val best = SubscriptionManager.selectFastestNode(this@MainActivity) ?: return ""
-            return best.toJson().toString()
+        fun selectFastestNodeAsync() {
+            bgExecutor.execute {
+                val best = SubscriptionManager.selectFastestNode(applicationContext)
+                val obj = JSONObject().apply {
+                    put("found", best != null)
+                    if (best != null) put("node", best.toJson())
+                }
+                emitJsEvent("fastest_done", obj)
+            }
         }
 
         @JavascriptInterface
@@ -190,8 +273,11 @@ class MainActivity : AppCompatActivity() {
 
         // --- Per-App Split Tunneling ---
         @JavascriptInterface
-        fun getInstalledApps(includeSystem: Boolean): String {
-            return SplitTunnelManager.getInstalledAppsJson(this@MainActivity, includeSystem)
+        fun getInstalledAppsAsync(includeSystem: Boolean) {
+            bgExecutor.execute {
+                val json = SplitTunnelManager.getInstalledAppsJson(applicationContext, includeSystem)
+                emitJsEvent("apps_loaded", JSONObject(json))
+            }
         }
 
         @JavascriptInterface
@@ -201,14 +287,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun toggleSplitApp(pkg: String, selected: Boolean): Int {
-            return SplitTunnelManager.togglePackage(this@MainActivity, pkg, selected)
-        }
+        fun toggleSplitApp(pkg: String, selected: Boolean): Int =
+            SplitTunnelManager.togglePackage(this@MainActivity, pkg, selected)
 
         @JavascriptInterface
-        fun autoSelectIranianApps(): Int {
-            return SplitTunnelManager.autoSelectIranianApps(this@MainActivity)
-        }
+        fun autoSelectIranianApps(): Int = SplitTunnelManager.autoSelectIranianApps(this@MainActivity)
 
         @JavascriptInterface
         fun clearSplitSelection(): Boolean {
@@ -216,60 +299,48 @@ class MainActivity : AppCompatActivity() {
             return true
         }
 
-        // --- Ping & Endpoint Scan ---
+        // --- Async Real Ping ---
         @JavascriptInterface
-        fun measurePing(): Int {
-            return try {
-                val t0 = SystemClock.elapsedRealtime()
-                val conn = if (VpnStateStore.status == "CONNECTED") {
-                    val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))
-                    URL("http://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection
-                } else {
-                    URL("http://www.gstatic.com/generate_204").openConnection() as HttpURLConnection
-                }
-                conn.connectTimeout = 5000
-                conn.readTimeout = 5000
-                conn.requestMethod = "GET"
-                val code = conn.responseCode
-                conn.disconnect()
-                val elapsed = (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
-                if (code in 200..299) {
-                    VpnStateStore.lastPingMs = elapsed
-                    elapsed
-                } else {
-                    -1
-                }
-            } catch (_: Throwable) {
-                -1
+        fun measurePingAsync() {
+            bgExecutor.execute {
+                val ms = try {
+                    val t0 = SystemClock.elapsedRealtime()
+                    val conn = if (VpnStateStore.status == "CONNECTED") {
+                        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))
+                        URL("http://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection
+                    } else {
+                        URL("http://www.gstatic.com/generate_204").openConnection() as HttpURLConnection
+                    }
+                    conn.connectTimeout = 5000
+                    conn.readTimeout = 5000
+                    conn.requestMethod = "GET"
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    val elapsed = (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
+                    if (code in 200..299) { VpnStateStore.lastPingMs = elapsed; elapsed } else -1
+                } catch (_: Throwable) { -1 }
+                emitJsEvent("ping_done", JSONObject().put("ms", ms))
             }
         }
 
+        // --- Endpoint Scan ---
         @JavascriptInterface
         fun startEndpointScan(draftJson: String) {
             if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
-                val stopIntent = Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
-                    action = ZirgozarVpnService.ACTION_STOP
-                }
-                startService(stopIntent)
+                startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_STOP })
             }
             EndpointScanner.startScan(this@MainActivity, draftJson)
         }
 
         @JavascriptInterface
-        fun cancelEndpointScan() {
-            EndpointScanner.cancelScan()
-        }
+        fun cancelEndpointScan() = EndpointScanner.cancelScan()
 
         @JavascriptInterface
-        fun getEndpointScanStatus(): String {
-            return EndpointScanner.getStatusJson()
-        }
+        fun getEndpointScanStatus(): String = EndpointScanner.getStatusJson()
 
         // --- Traffic Management ---
         @JavascriptInterface
-        fun getTrafficSettings(): String {
-            return TrafficManager.load(this@MainActivity).toJson().toString()
-        }
+        fun getTrafficSettings(): String = TrafficManager.load(this@MainActivity).toJson().toString()
 
         @JavascriptInterface
         fun saveTrafficSettings(jsonStr: String): Boolean {
@@ -280,9 +351,7 @@ class MainActivity : AppCompatActivity() {
                     return (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } }
                 }
                 val rulesArr = j.optJSONArray("shuntRules") ?: JSONArray()
-                val rules = (0 until rulesArr.length()).mapNotNull { idx ->
-                    rulesArr.optJSONObject(idx)?.let { ShuntRule.fromJson(it) }
-                }
+                val rules = (0 until rulesArr.length()).mapNotNull { idx -> rulesArr.optJSONObject(idx)?.let { ShuntRule.fromJson(it) } }
                 val ts = TrafficSettings(
                     routeIr = j.optBoolean("routeIr", true),
                     blockAds = j.optBoolean("blockAds", true),
@@ -297,38 +366,30 @@ class MainActivity : AppCompatActivity() {
                 )
                 TrafficManager.save(this@MainActivity, ts)
                 true
-            } catch (_: Throwable) {
-                false
+            } catch (_: Throwable) { false }
+        }
+
+        @JavascriptInterface
+        fun getGeoStatus(): String = TrafficManager.getGeoStatusJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun updateGeoFilesAsync(sourceId: String) {
+            bgExecutor.execute {
+                val (ok, msg) = TrafficManager.updateGeoFiles(applicationContext, sourceId)
+                emitJsEvent("geo_updated", JSONObject().put("ok", ok).put("message", msg))
             }
-        }
-
-        @JavascriptInterface
-        fun getGeoStatus(): String {
-            return TrafficManager.getGeoStatusJson(this@MainActivity)
-        }
-
-        @JavascriptInterface
-        fun updateGeoFiles(sourceId: String): String {
-            val (ok, msg) = TrafficManager.updateGeoFiles(this@MainActivity, sourceId)
-            return JSONObject().apply {
-                put("ok", ok)
-                put("message", msg)
-            }.toString()
         }
 
         // --- Core Manager ---
         @JavascriptInterface
-        fun getCoresStatus(): String {
-            return CoreManager.getCoresStatusJson(this@MainActivity)
-        }
+        fun getCoresStatus(): String = CoreManager.getCoresStatusJson(this@MainActivity)
 
         @JavascriptInterface
-        fun updateCore(coreId: String): String {
-            val (ok, msg) = CoreManager.updateCoreFromGithub(this@MainActivity, coreId)
-            return JSONObject().apply {
-                put("ok", ok)
-                put("message", msg)
-            }.toString()
+        fun updateCoreAsync(coreId: String) {
+            bgExecutor.execute {
+                val (ok, msg) = CoreManager.updateCoreFromGithub(applicationContext, coreId)
+                emitJsEvent("core_updated", JSONObject().put("coreId", coreId).put("ok", ok).put("message", msg))
+            }
         }
 
         // --- Connection ---
@@ -337,17 +398,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 val st = VpnStateStore.status
                 if (st == "CONNECTED" || st == "CONNECTING") {
-                    val stopIntent = Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
-                        action = ZirgozarVpnService.ACTION_STOP
-                    }
-                    startService(stopIntent)
+                    startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_STOP })
                 } else {
                     val prepareIntent = VpnService.prepare(this@MainActivity)
-                    if (prepareIntent != null) {
-                        vpnPermissionLauncher.launch(prepareIntent)
-                    } else {
-                        launchVpnService()
-                    }
+                    if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+                    else launchVpnService()
                 }
             }
         }
@@ -355,15 +410,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun clearCache(): Boolean {
             return try {
-                val stateDir = File(filesDir, "aether_state")
-                stateDir.listFiles()?.forEach { f ->
+                File(filesDir, "aether_state").listFiles()?.forEach { f ->
                     if (f.name.contains("lastconn")) f.delete()
                 }
                 VpnStateStore.appendLog("[Zirgozar] کش آخرین درگاه‌های سالم پاک شد.")
                 true
-            } catch (_: Throwable) {
-                false
-            }
+            } catch (_: Throwable) { false }
         }
 
         @JavascriptInterface
@@ -380,6 +432,7 @@ class MainActivity : AppCompatActivity() {
                 put("txSpeedBps", VpnStateStore.txSpeedBps)
                 put("uptimeSec", uptimeSec)
                 put("lastPingMs", VpnStateStore.lastPingMs)
+                put("lanProxyInfo", VpnStateStore.lanProxyInfo)
                 put("logs", VpnStateStore.getLogsText())
             }.toString()
         }

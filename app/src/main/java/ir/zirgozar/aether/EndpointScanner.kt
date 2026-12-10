@@ -33,9 +33,7 @@ object EndpointScanner {
     private val P_WIW = Pattern.compile("using cloudflare edge (\\S+) \\(outer\\) and (\\S+) \\(inner\\)")
     private val P_ADDR = Pattern.compile("^(\\[[0-9a-fA-F:]+\\]|[0-9.]+):[0-9]+$")
 
-    private fun isValidEndpoint(ep: String?): Boolean {
-        return !ep.isNullOrBlank() && P_ADDR.matcher(ep).matches()
-    }
+    private fun isValidEndpoint(ep: String?): Boolean = !ep.isNullOrBlank() && P_ADDR.matcher(ep).matches()
 
     fun startScan(context: Context, draftJson: String) {
         if (state == "running") return
@@ -57,17 +55,10 @@ object EndpointScanner {
             try {
                 val aetherBin = CoreManager.resolveBinary(appCtx, "aether")
                     ?: throw IllegalStateException("هسته Aether یافت نشد.")
-
                 val stateDir = File(appCtx.filesDir, "aether_state").apply { mkdirs() }
-                val cmd = cfg.buildAetherCommand(
-                    aetherBin = aetherBin,
-                    stateDir = stateDir,
-                    socksPort = SCAN_PORT,
-                    forceScanOnly = true
-                )
+                val cmd = cfg.buildAetherCommand(aetherBin, stateDir, SCAN_PORT, forceScanOnly = true)
 
                 scanLogs.add("[Scan] شروع اسکن اندپوینت (${cfg.protocol.uppercase()} / ${cfg.transport.uppercase()})...")
-
                 val proc = startBinaryWithFallback(appCtx, "aether", cmd, stateDir)
                 scanProcess = proc
 
@@ -88,7 +79,6 @@ object EndpointScanner {
 
                 val deadline = System.currentTimeMillis() + 180_000L
                 var verified = false
-
                 while (!cancelled && proc.isAlive && System.currentTimeMillis() < deadline) {
                     if (foundOuter.isNotBlank() && isPortOpen(SCAN_PORT)) {
                         if (verifySocksConnectivity(SCAN_PORT)) {
@@ -119,11 +109,7 @@ object EndpointScanner {
                     scanLogs.add("[Error] ${t.message}")
                 }
             } finally {
-                try {
-                    scanProcess?.destroy()
-                    scanProcess = null
-                } catch (_: Throwable) {
-                }
+                try { scanProcess?.destroy(); scanProcess = null } catch (_: Throwable) {}
             }
         }.apply { start() }
     }
@@ -145,19 +131,13 @@ object EndpointScanner {
                     redirectErrorStream(true)
                     environment().putAll(extraEnv)
                 }.start()
-            } else {
-                throw t
-            }
+            } else throw t
         }
     }
 
     fun cancelScan() {
         cancelled = true
-        try {
-            scanProcess?.destroy()
-            scanProcess = null
-        } catch (_: Throwable) {
-        }
+        try { scanProcess?.destroy(); scanProcess = null } catch (_: Throwable) {}
         if (state == "running") {
             state = "cancelled"
             message = "اسکن لغو شد."
@@ -166,63 +146,41 @@ object EndpointScanner {
 
     private fun parseEndpointFromLine(proto: String, line: String) {
         when (proto) {
-            "masque" -> {
-                val m = P_MASQUE.matcher(line)
-                if (m.find() && isValidEndpoint(m.group(1))) foundOuter = m.group(1) ?: ""
-            }
-            "wg" -> {
-                val m = P_WG.matcher(line)
-                if (m.find() && isValidEndpoint(m.group(1))) foundOuter = m.group(1) ?: ""
-            }
+            "masque" -> { val m = P_MASQUE.matcher(line); if (m.find() && isValidEndpoint(m.group(1))) foundOuter = m.group(1) ?: "" }
+            "wg" -> { val m = P_WG.matcher(line); if (m.find() && isValidEndpoint(m.group(1))) foundOuter = m.group(1) ?: "" }
             "wg-over-masque" -> {
                 val m = P_GOOL.matcher(line)
-                if (m.find() && isValidEndpoint(m.group(1))) {
-                    foundOuter = m.group(1) ?: ""
-                    foundInner = m.group(2) ?: ""
-                }
+                if (m.find() && isValidEndpoint(m.group(1))) { foundOuter = m.group(1) ?: ""; foundInner = m.group(2) ?: "" }
             }
             "mim" -> {
                 val m = P_MIM.matcher(line)
-                if (m.find() && isValidEndpoint(m.group(1)) && isValidEndpoint(m.group(2))) {
-                    foundOuter = m.group(1) ?: ""
-                    foundInner = m.group(2) ?: ""
-                }
+                if (m.find() && isValidEndpoint(m.group(1)) && isValidEndpoint(m.group(2))) { foundOuter = m.group(1) ?: ""; foundInner = m.group(2) ?: "" }
             }
             "gool" -> {
                 val m = P_WIW.matcher(line)
-                if (m.find() && isValidEndpoint(m.group(1)) && isValidEndpoint(m.group(2))) {
-                    foundOuter = m.group(1) ?: ""
-                    foundInner = m.group(2) ?: ""
-                }
+                if (m.find() && isValidEndpoint(m.group(1)) && isValidEndpoint(m.group(2))) { foundOuter = m.group(1) ?: ""; foundInner = m.group(2) ?: "" }
             }
         }
     }
 
     private fun isPortOpen(port: Int): Boolean {
         return try {
-            Socket().use { s ->
-                s.connect(InetSocketAddress("127.0.0.1", port), 300)
-                true
-            }
-        } catch (_: Throwable) {
-            false
-        }
+            Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 300); true }
+        } catch (_: Throwable) { false }
     }
 
-    private fun verifySocksConnectivity(port: Int): Boolean {
+    fun verifySocksConnectivity(port: Int): Boolean {
         return try {
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
             val conn = (URL("http://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection).apply {
-                connectTimeout = 4000
-                readTimeout = 4000
+                connectTimeout = 4500
+                readTimeout = 4500
                 requestMethod = "GET"
             }
             val code = conn.responseCode
             conn.disconnect()
             code == 204 || code == 200
-        } catch (_: Throwable) {
-            false
-        }
+        } catch (_: Throwable) { false }
     }
 
     fun getStatusJson(): String {

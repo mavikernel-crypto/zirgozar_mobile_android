@@ -1,7 +1,3 @@
-# زیرگذر موبایل (Zirgozar Mobile v5.0)
+# زیرگذر موبایل — نسخه ۷.۰ نهایی (Zirgozar Mobile v7.0 Ultimate)
 
-نسخه کامل اپلیکیشن اندروید **زیرگذر** شامل:
-- **لینک پیش‌فرض Aether:** `aether://?protocol=masque&scan=balanced&ip=v4&transport=h2&sni=openai.com&fingerprint=firefox#زیرگذر-موبایل`
-- **مدیریت اشتراک‌ها (Subscription):** دریافت خودکار سرورها، تست پینگ هم‌زمان و انتخاب سریع‌ترین سرور
-- **اسپلیت تونلینگ برنامه‌ها (Per-App Split Tunneling):** انتخاب اپ‌های بانکی و ایرانی برای عبور مستقیم یا انتخاب اپ‌های خاص برای VPN
-- **موتور مرکزی Xray-core + تفکیک ترافیک ایران**
+نسخه کامل و بی‌باگ اپلیکیشن اندروید **زیرگذر** شامل ۴ هسته کامل (**Aether**، **Xray-core**، **sing-box** و **Mihomo**)، پشتیبانی از **WireGuard (`.conf`)، Hysteria2، TUIC، VLESS، VMess، Trojan، SS**، کاشی تنظیمات سریع اندروید (**Quick Settings Tile**)، اشتراک‌گذاری تونل روی هات‌اسپات (**LAN Proxy**)، **سوئیچ هوشمند خودکار (Auto-Failover)**، اسکنر و سازنده **QR Code**، **اسپلیت تونلینگ برنامه‌ها** و **تفکیک ترافیک ایران**.

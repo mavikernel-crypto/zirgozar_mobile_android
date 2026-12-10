@@ -11,6 +11,7 @@ object VpnStateStore {
     @Volatile var txSpeedBps: Long = 0L
     @Volatile var connectedAtMs: Long = 0L
     @Volatile var lastPingMs: Int = -1
+    @Volatile var lanProxyInfo: String = ""
 
     private val logs = CopyOnWriteArrayList<String>()
 
@@ -26,7 +27,5 @@ object VpnStateStore {
         logs.clear()
     }
 
-    fun getLogsText(): String {
-        return logs.joinToString("\n")
-    }
+    fun getLogsText(): String = logs.joinToString("\n")
 }

@@ -44,6 +44,7 @@ data class ProxyNode(
     val id: String,
     val subId: String,
     val name: String,
+    val flag: String,
     val proto: String,
     val host: String,
     val port: Int,
@@ -54,6 +55,7 @@ data class ProxyNode(
         put("id", id)
         put("subId", subId)
         put("name", name)
+        put("flag", flag)
         put("proto", proto)
         put("host", host)
         put("port", port)
@@ -66,6 +68,7 @@ data class ProxyNode(
             id = j.optString("id", UUID.randomUUID().toString().take(8)),
             subId = j.optString("subId", "manual"),
             name = j.optString("name", "Node"),
+            flag = j.optString("flag", "🌐"),
             proto = j.optString("proto", "VLESS"),
             host = j.optString("host", ""),
             port = j.optInt("port", 443),
@@ -76,7 +79,34 @@ data class ProxyNode(
 }
 
 object SubscriptionManager {
-    private const val PREFS = "zirgozar_subs_prefs_v5"
+    private const val PREFS = "zirgozar_subs_prefs_v7"
+
+    private val FLAG_MAP = listOf(
+        "germany" to "🇩🇪", "frankfurt" to "🇩🇪", " de " to "🇩🇪", "de-" to "🇩🇪",
+        "netherlands" to "🇳🇱", "amsterdam" to "🇳🇱", " nl " to "🇳🇱", "nl-" to "🇳🇱",
+        "united states" to "🇺🇸", "usa" to "🇺🇸", "new york" to "🇺🇸", " us " to "🇺🇸", "us-" to "🇺🇸",
+        "finland" to "🇫🇮", "helsinki" to "🇫🇮", " fi " to "🇫🇮", "fi-" to "🇫🇮",
+        "turkey" to "🇹🇷", "istanbul" to "🇹🇷", " tr " to "🇹🇷", "tr-" to "🇹🇷",
+        "united kingdom" to "🇬🇧", "london" to "🇬🇧", " uk " to "🇬🇧", "gb-" to "🇬🇧",
+        "france" to "🇫🇷", "paris" to "🇫🇷", " fr " to "🇫🇷", "fr-" to "🇫🇷",
+        "singapore" to "🇸🇬", " sg " to "🇸🇬", "sg-" to "🇸🇬",
+        "japan" to "🇯🇵", "tokyo" to "🇯🇵", " jp " to "🇯🇵", "jp-" to "🇯🇵",
+        "canada" to "🇨🇦", "toronto" to "🇨🇦", " ca " to "🇨🇦", "ca-" to "🇨🇦",
+        "switzerland" to "🇨🇭", "zurich" to "🇨🇭", " ch " to "🇨🇭",
+        "sweden" to "🇸🇪", "stockholm" to "🇸🇪", " se " to "🇸🇪",
+        "austria" to "🇦🇹", "vienna" to "🇦🇹", " at " to "🇦🇹",
+        "dubai" to "🇦🇪", "uae" to "🇦🇪", " ae " to "🇦🇪",
+        "poland" to "🇵🇱", "warsaw" to "🇵🇱", " pl " to "🇵🇱",
+        "iran" to "🇮🇷", "tehran" to "🇮🇷", " ir " to "🇮🇷"
+    )
+
+    fun detectFlag(name: String): String {
+        val padded = " ${name.lowercase()} "
+        for ((kw, flag) in FLAG_MAP) {
+            if (padded.contains(kw)) return flag
+        }
+        return "🌐"
+    }
 
     fun loadSources(context: Context): MutableList<SubSource> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("sources", "[]") ?: "[]"
@@ -116,9 +146,7 @@ object SubscriptionManager {
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
             return Pair(false, "لینک اشتراک باید با http:// یا https:// شروع شود.")
         }
-        val cleanName = name.trim().ifEmpty {
-            Uri.parse(cleanUrl).host ?: "اشتراک جدید"
-        }
+        val cleanName = name.trim().ifEmpty { Uri.parse(cleanUrl).host ?: "اشتراک جدید" }
         val sources = loadSources(context)
         val existingIdx = sources.indexOfFirst { it.url == cleanUrl }
         val subId = if (existingIdx >= 0) sources[existingIdx].id else "sub_" + System.currentTimeMillis()
@@ -139,18 +167,14 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/5.0")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/7.0")
             }
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
-            }
+            if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
             conn.disconnect()
 
             val parsed = parseSubscriptionBody(sub.id, body)
-            if (parsed.isEmpty()) {
-                return Pair(false, "هیچ سرور معتبری در این لینک اشتراک پیدا نشد.")
-            }
+            if (parsed.isEmpty()) return Pair(false, "هیچ سرور معتبری در این لینک اشتراک پیدا نشد.")
 
             val allNodes = loadNodes(context).filter { it.subId != sub.id }.toMutableList()
             allNodes.addAll(parsed)
@@ -165,14 +189,34 @@ object SubscriptionManager {
         }
     }
 
+    fun refreshStaleSubscriptions(context: Context) {
+        val now = System.currentTimeMillis()
+        for (src in loadSources(context)) {
+            if (now - src.lastUpdatedMs > 86_400_000L) {
+                refreshSubscription(context, src.id)
+            }
+        }
+    }
+
     fun deleteSubscription(context: Context, subId: String) {
-        val sources = loadSources(context).filter { it.id != subId }
-        saveSources(context, sources)
-        val nodes = loadNodes(context).filter { it.subId != subId }
-        saveNodes(context, nodes)
+        saveSources(context, loadSources(context).filter { it.id != subId })
+        saveNodes(context, loadNodes(context).filter { it.subId != subId })
     }
 
     fun importRawLinks(context: Context, rawText: String): Int {
+        val trimmed = rawText.trim()
+        if (trimmed.lowercase().contains("[interface]") && trimmed.lowercase().contains("[peer]")) {
+            val ep = trimmed.lines().firstOrNull { it.trim().lowercase().startsWith("endpoint") }
+                ?.substringAfter("=")?.trim() ?: "wireguard:51820"
+            val host = ep.substringBeforeLast(":")
+            val port = ep.substringAfterLast(":").toIntOrNull() ?: 51820
+            val node = ProxyNode(UUID.randomUUID().toString().take(10), "manual", "WireGuard ($host)", "🛡️", "WG-CONF", host, port, trimmed)
+            val all = loadNodes(context)
+            all.add(0, node)
+            saveNodes(context, all)
+            activateNode(context, node.id)
+            return 1
+        }
         val parsed = parseSubscriptionBody("manual", rawText)
         if (parsed.isEmpty()) return 0
         val allNodes = loadNodes(context)
@@ -190,8 +234,7 @@ object SubscriptionManager {
 
     fun clearAllNodes(context: Context) {
         saveNodes(context, emptyList())
-        val updatedSources = loadSources(context).map { it.copy(nodeCount = 0) }
-        saveSources(context, updatedSources)
+        saveSources(context, loadSources(context).map { it.copy(nodeCount = 0) })
     }
 
     fun pingAllNodes(context: Context): Int {
@@ -199,14 +242,10 @@ object SubscriptionManager {
         if (nodes.isEmpty()) return 0
         val pool = Executors.newFixedThreadPool(10)
         val tasks = nodes.map { node ->
-            Callable {
-                val ms = measureTcpPing(node.host, node.port)
-                node.copy(pingMs = ms)
-            }
+            Callable { node.copy(pingMs = measureTcpPing(node.host, node.port)) }
         }
         val results = pool.invokeAll(tasks).map { it.get() }
         pool.shutdown()
-
         val sorted = results.sortedWith(compareBy({ it.pingMs <= 0 }, { if (it.pingMs <= 0) Int.MAX_VALUE else it.pingMs }))
         saveNodes(context, sorted)
         return sorted.count { it.pingMs > 0 }
@@ -220,21 +259,27 @@ object SubscriptionManager {
         return best
     }
 
+    fun selectNextFailoverNode(context: Context, currentLink: String): ProxyNode? {
+        val nodes = loadNodes(context).filter { it.link != currentLink && it.proto != "AETHER" }
+        val candidate = nodes.firstOrNull { it.pingMs > 0 } ?: nodes.firstOrNull() ?: return null
+        activateNode(context, candidate.id)
+        return candidate
+    }
+
     fun activateNode(context: Context, nodeId: String): ProxyNode? {
         val node = loadNodes(context).find { it.id == nodeId } ?: return null
         val cur = AetherConfig.load(context)
-        if (node.link.startsWith("aether://", ignoreCase = true)) {
-            val parsed = AetherConfig.parseAetherUri(node.link, cur) ?: return null
-            AetherConfig.save(context, parsed.copy(selectedNodeLabel = node.name))
-        } else {
-            AetherConfig.save(
-                context,
-                cur.copy(
-                    activeEngine = "xray",
-                    customNodeLink = node.link,
-                    selectedNodeLabel = node.name
-                )
-            )
+        when {
+            node.link.startsWith("aether://", ignoreCase = true) -> {
+                val parsed = AetherConfig.parseAetherUri(node.link, cur) ?: return null
+                AetherConfig.save(context, parsed.copy(selectedNodeLabel = node.name))
+            }
+            SingBoxConfigBuilder.isSingBoxInput(node.link) -> {
+                AetherConfig.save(context, cur.copy(activeEngine = "singbox", customNodeLink = node.link, selectedNodeLabel = node.name))
+            }
+            else -> {
+                AetherConfig.save(context, cur.copy(activeEngine = "xray", customNodeLink = node.link, selectedNodeLabel = node.name))
+            }
         }
         return node
     }
@@ -243,9 +288,7 @@ object SubscriptionManager {
         if (host.isBlank() || port !in 1..65535) return -1
         return try {
             val t0 = SystemClock.elapsedRealtime()
-            Socket().use { s ->
-                s.connect(InetSocketAddress(host, port), 2500)
-            }
+            Socket().use { s -> s.connect(InetSocketAddress(host, port), 2500) }
             (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
         } catch (_: Throwable) {
             -1
@@ -253,13 +296,8 @@ object SubscriptionManager {
     }
 
     private fun parseSubscriptionBody(subId: String, raw: String): List<ProxyNode> {
-        val text = if (
-            raw.contains("vless://") ||
-            raw.contains("vmess://") ||
-            raw.contains("trojan://") ||
-            raw.contains("ss://") ||
-            raw.contains("aether://")
-        ) {
+        val schemes = listOf("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hysteria2://", "tuic://", "wireguard://", "wg://", "aether://")
+        val text = if (schemes.any { raw.contains(it, ignoreCase = true) }) {
             raw
         } else {
             try {
@@ -269,44 +307,34 @@ object SubscriptionManager {
                 raw
             }
         }
-
         val out = mutableListOf<ProxyNode>()
         for (rawLine in text.lines()) {
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith("#")) continue
-            val node = parseSingleLink(subId, line)
-            if (node != null) out.add(node)
+            parseSingleLink(subId, line)?.let { out.add(it) }
         }
         return out
     }
 
     private fun parseSingleLink(subId: String, link: String): ProxyNode? {
         return try {
+            val low = link.lowercase()
             when {
-                link.startsWith("vless://", ignoreCase = true) -> {
-                    val uri = Uri.parse(link)
-                    val host = uri.host ?: return null
-                    val port = if (uri.port > 0) uri.port else 443
-                    val remark = uri.fragment?.let { Uri.decode(it) }?.trim().takeIf { !it.isNullOrEmpty() } ?: "$host:$port"
-                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark, "VLESS", host, port, link)
-                }
-                link.startsWith("trojan://", ignoreCase = true) -> {
-                    val uri = Uri.parse(link)
-                    val host = uri.host ?: return null
-                    val port = if (uri.port > 0) uri.port else 443
-                    val remark = uri.fragment?.let { Uri.decode(it) }?.trim().takeIf { !it.isNullOrEmpty() } ?: "$host:$port"
-                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark, "TROJAN", host, port, link)
-                }
-                link.startsWith("vmess://", ignoreCase = true) -> {
+                low.startsWith("vless://") -> parseUriNode(subId, link, "VLESS", 443)
+                low.startsWith("trojan://") -> parseUriNode(subId, link, "TROJAN", 443)
+                low.startsWith("hy2://") || low.startsWith("hysteria2://") -> parseUriNode(subId, link, "HY2", 443)
+                low.startsWith("tuic://") -> parseUriNode(subId, link, "TUIC", 443)
+                low.startsWith("wireguard://") || low.startsWith("wg://") -> parseUriNode(subId, link, "WG", 51820)
+                low.startsWith("vmess://") -> {
                     val b64 = link.substring("vmess://".length).substringBefore("#").trim()
                     val j = JSONObject(String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8))
                     val host = j.optString("add")
                     val port = j.optInt("port", 443)
                     if (host.isEmpty()) return null
                     val remark = j.optString("ps").trim().ifEmpty { "$host:$port" }
-                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark, "VMESS", host, port, link)
+                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark, detectFlag(remark), "VMESS", host, port, link)
                 }
-                link.startsWith("ss://", ignoreCase = true) -> {
+                low.startsWith("ss://") -> {
                     val remark = if (link.contains("#")) Uri.decode(link.substringAfter("#")).trim() else ""
                     val body = link.substring("ss://".length).substringBefore("#").substringBefore("?").trim()
                     val full = if (!body.contains("@")) {
@@ -315,16 +343,25 @@ object SubscriptionManager {
                     val hostPart = full.substringAfterLast("@").trimEnd('/')
                     val host = hostPart.substringBeforeLast(":")
                     val port = hostPart.substringAfterLast(":").toIntOrNull() ?: 443
-                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark.ifEmpty { "$host:$port" }, "SS", host, port, link)
+                    val name = remark.ifEmpty { "$host:$port" }
+                    ProxyNode(UUID.randomUUID().toString().take(10), subId, name, detectFlag(name), "SS", host, port, link)
                 }
-                link.startsWith("aether://", ignoreCase = true) -> {
+                low.startsWith("aether://") -> {
                     val remark = if (link.contains("#")) Uri.decode(link.substringAfter("#")).trim() else "Aether Node"
-                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark.ifEmpty { "Aether" }, "AETHER", "cloudflare.com", 443, link)
+                    ProxyNode(UUID.randomUUID().toString().take(10), subId, remark.ifEmpty { "Aether" }, "🛡️", "AETHER", "cloudflare.com", 443, link)
                 }
                 else -> null
             }
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun parseUriNode(subId: String, link: String, proto: String, defaultPort: Int): ProxyNode? {
+        val uri = Uri.parse(link)
+        val host = uri.host ?: return null
+        val port = if (uri.port > 0) uri.port else defaultPort
+        val remark = uri.fragment?.let { Uri.decode(it) }?.trim().takeIf { !it.isNullOrEmpty() } ?: "$host:$port"
+        return ProxyNode(UUID.randomUUID().toString().take(10), subId, remark, detectFlag(remark), proto, host, port, link)
     }
 }

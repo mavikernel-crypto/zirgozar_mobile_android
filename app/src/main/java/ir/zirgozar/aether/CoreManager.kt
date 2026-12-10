@@ -25,36 +25,29 @@ object CoreManager {
     )
 
     val CORES = listOf(
-        CoreSpec("aether", "Aether Core", "CluvexStudio/Aether", "libaether.so", "هسته تونل آزاد WARP / MASQUE / WireGuard"),
-        CoreSpec("xray", "Xray-core", "XTLS/Xray-core", "libxray.so", "موتور مرکزی مسیریابی، سابسکریپشن و تفکیک ایران"),
-        CoreSpec("mihomo", "Mihomo (Clash Meta)", "MetaCubeX/mihomo", "libmihomo.so", "هسته کمکی کلش متا و YAML")
+        CoreSpec("aether", "Aether Core", "CluvexStudio/Aether", "libaether.so", "هسته تونل آزاد WARP / MASQUE / WireGuard / Gool"),
+        CoreSpec("xray", "Xray-core", "XTLS/Xray-core", "libxray.so", "موتور مرکزی مسیریابی، تفکیک ایران و VLESS/VMess/Trojan"),
+        CoreSpec("singbox", "sing-box", "SagerNet/sing-box", "libsingbox.so", "هسته پیشرفته Hysteria2 / TUIC / WireGuard (.conf)"),
+        CoreSpec("mihomo", "Mihomo (Clash Meta)", "MetaCubeX/mihomo", "libmihomo.so", "هسته کلش متا و فایل‌های YAML")
     )
 
-    fun isArm64(): Boolean {
-        return Build.SUPPORTED_ABIS.any { it.contains("arm64") }
-    }
+    fun isArm64(): Boolean = Build.SUPPORTED_ABIS.any { it.contains("arm64") }
 
-    fun getCoresDir(context: Context): File {
-        return File(context.filesDir, "cores").apply { mkdirs() }
-    }
+    fun getCoresDir(context: Context): File = File(context.filesDir, "cores").apply { mkdirs() }
 
     fun resolveBinary(context: Context, coreId: String): File? {
         val spec = CORES.find { it.id == coreId } ?: return null
         val updated = File(getCoresDir(context), spec.libName)
-        if (updated.exists() && updated.length() > 100_000L && canExecuteBinary(updated, coreId)) {
-            return updated
-        }
+        if (updated.exists() && updated.length() > 100_000L && canExecuteBinary(updated, coreId)) return updated
         val bundled = File(context.applicationInfo.nativeLibraryDir, spec.libName)
-        if (bundled.exists() && bundled.length() > 100_000L) {
-            return bundled
-        }
+        if (bundled.exists() && bundled.length() > 100_000L) return bundled
         return null
     }
 
     private fun canExecuteBinary(bin: File, coreId: String): Boolean {
         return try {
             bin.setExecutable(true, false)
-            val arg = if (coreId == "xray") "version" else "-v"
+            val arg = if (coreId == "xray" || coreId == "singbox") "version" else "-v"
             val p = ProcessBuilder(bin.absolutePath, arg).redirectErrorStream(true).start()
             p.inputStream.close()
             p.waitFor()
@@ -65,13 +58,13 @@ object CoreManager {
     }
 
     fun getInstalledVersion(context: Context, coreId: String): String {
-        val sp = context.getSharedPreferences("zirgozar_core_versions", Context.MODE_PRIVATE)
+        val sp = context.getSharedPreferences("zirgozar_core_versions_v7", Context.MODE_PRIVATE)
         val savedVer = sp.getString("ver_$coreId", null)
         if (!savedVer.isNullOrBlank()) return savedVer
 
         val bin = resolveBinary(context, coreId) ?: return "نصب نشده"
         return try {
-            val arg = if (coreId == "xray") "version" else "-v"
+            val arg = if (coreId == "xray" || coreId == "singbox") "version" else "-v"
             val proc = ProcessBuilder(bin.absolutePath, arg).redirectErrorStream(true).start()
             val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readLine() ?: "" }
             proc.waitFor()
@@ -109,6 +102,7 @@ object CoreManager {
 
         return try {
             val latestTag = fetchLatestReleaseTag(spec.repo)
+            val cleanVer = latestTag.removePrefix("v")
             val downloadUrl = when (coreId) {
                 "aether" -> if (arm64)
                     "https://github.com/CluvexStudio/Aether/releases/download/$latestTag/aether-android-arm64.tar.gz"
@@ -118,6 +112,10 @@ object CoreManager {
                     "https://github.com/XTLS/Xray-core/releases/download/$latestTag/Xray-android-arm64-v8a.zip"
                 else
                     "https://github.com/XTLS/Xray-core/releases/download/$latestTag/Xray-android-arm32-v7a.zip"
+                "singbox" -> if (arm64)
+                    "https://github.com/SagerNet/sing-box/releases/download/$latestTag/sing-box-$cleanVer-android-arm64.tar.gz"
+                else
+                    "https://github.com/SagerNet/sing-box/releases/download/$latestTag/sing-box-$cleanVer-android-armv7.tar.gz"
                 "mihomo" -> if (arm64)
                     "https://github.com/MetaCubeX/mihomo/releases/download/$latestTag/mihomo-android-arm64-v8-$latestTag.gz"
                 else
@@ -131,6 +129,7 @@ object CoreManager {
                 "xray" -> extractFromZip(tmpFile, "xray", destFile)
                 "mihomo" -> extractFromGzip(tmpFile, destFile)
                 "aether" -> extractFromTarGz(tmpFile, "aether", destFile)
+                "singbox" -> extractFromTarGz(tmpFile, "sing-box", destFile)
             }
 
             tmpFile.delete()
@@ -145,11 +144,8 @@ object CoreManager {
                 )
             }
 
-            context.getSharedPreferences("zirgozar_core_versions", Context.MODE_PRIVATE)
-                .edit()
-                .putString("ver_$coreId", latestTag)
-                .apply()
-
+            context.getSharedPreferences("zirgozar_core_versions_v7", Context.MODE_PRIVATE)
+                .edit().putString("ver_$coreId", latestTag).apply()
             Pair(true, "${spec.name} با موفقیت به نسخه $latestTag به‌روزرسانی شد.")
         } catch (t: Throwable) {
             tmpFile.delete()
@@ -162,7 +158,7 @@ object CoreManager {
             connectTimeout = 12000
             readTimeout = 12000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Zirgozar-Mobile/5.0")
+            setRequestProperty("User-Agent", "Zirgozar-Mobile/7.0")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         conn.disconnect()
@@ -176,14 +172,10 @@ object CoreManager {
             connectTimeout = 15000
             readTimeout = 60000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Zirgozar-Mobile/5.0")
+            setRequestProperty("User-Agent", "Zirgozar-Mobile/7.0")
         }
-        if (conn.responseCode !in 200..299) {
-            throw IllegalStateException("HTTP ${conn.responseCode}")
-        }
-        conn.inputStream.use { input ->
-            FileOutputStream(out).use { output -> input.copyTo(output) }
-        }
+        if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+        conn.inputStream.use { input -> FileOutputStream(out).use { output -> input.copyTo(output) } }
         conn.disconnect()
     }
 
@@ -202,9 +194,7 @@ object CoreManager {
     }
 
     private fun extractFromGzip(gzFile: File, out: File) {
-        GZIPInputStream(FileInputStream(gzFile)).use { gis ->
-            FileOutputStream(out).use { fos -> gis.copyTo(fos) }
-        }
+        GZIPInputStream(FileInputStream(gzFile)).use { gis -> FileOutputStream(out).use { fos -> gis.copyTo(fos) } }
     }
 
     private fun extractFromTarGz(tarGzFile: File, targetName: String, out: File) {

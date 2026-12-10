@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 object SplitTunnelManager {
-    private const val PREFS = "zirgozar_split_tunnel_v5"
+    private const val PREFS = "zirgozar_split_tunnel_v7"
 
     private val KNOWN_IRANIAN_KEYWORDS = listOf(
         ".ir", "bank", "mellat", "melli", "tejarat", "saderat", "sepah", "parsian", "pasargad",
@@ -23,9 +23,8 @@ object SplitTunnelManager {
         "telewebion", "neshan", "balad", "asanpardakht", "780", "sekke", "tamin", "myirancell", "mci"
     )
 
-    fun getMode(context: Context): String {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "all") ?: "all"
-    }
+    fun getMode(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "all") ?: "all"
 
     fun setMode(context: Context, mode: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", mode).apply()
@@ -58,23 +57,16 @@ object SplitTunnelManager {
             if (app.packageName == selfPkg) continue
             val pkgLower = app.packageName.lowercase()
             val labelLower = pm.getApplicationLabel(app).toString().lowercase()
-            val isIranian = KNOWN_IRANIAN_KEYWORDS.any { kw ->
-                pkgLower.contains(kw) || labelLower.contains(kw)
-            }
-            if (isIranian) {
+            if (KNOWN_IRANIAN_KEYWORDS.any { kw -> pkgLower.contains(kw) || labelLower.contains(kw) }) {
                 set.add(app.packageName)
             }
         }
         saveSelectedPackages(context, set)
-        if (getMode(context) == "all") {
-            setMode(context, "bypass")
-        }
+        if (getMode(context) == "all") setMode(context, "bypass")
         return set.size
     }
 
-    fun clearSelection(context: Context) {
-        saveSelectedPackages(context, emptySet())
-    }
+    fun clearSelection(context: Context) = saveSelectedPackages(context, emptySet())
 
     fun getInstalledAppsJson(context: Context, includeSystem: Boolean): String {
         val pm = context.packageManager
@@ -92,17 +84,9 @@ object SplitTunnelManager {
             val hasLauncher = pm.getLaunchIntentForPackage(app.packageName) != null
             if (!includeSystem && isSystem && !hasLauncher) continue
 
-            val label = try {
-                pm.getApplicationLabel(app).toString().trim()
-            } catch (_: Throwable) {
-                app.packageName
-            }
+            val label = try { pm.getApplicationLabel(app).toString().trim() } catch (_: Throwable) { app.packageName }
             val isChecked = app.packageName in selected
-            val iconB64 = try {
-                drawableToBase64(pm.getApplicationIcon(app))
-            } catch (_: Throwable) {
-                ""
-            }
+            val iconB64 = try { drawableToBase64(pm.getApplicationIcon(app)) } catch (_: Throwable) { "" }
 
             val obj = JSONObject().apply {
                 put("pkg", app.packageName)
@@ -114,10 +98,8 @@ object SplitTunnelManager {
             items.add(Triple(label, isChecked, obj))
         }
 
-        // Selected apps first, then alphabetical
         val sorted = items.sortedWith(compareBy({ !it.second }, { it.first.lowercase() }))
         val arr = JSONArray().apply { sorted.forEach { put(it.third) } }
-
         return JSONObject().apply {
             put("mode", mode)
             put("selectedCount", selected.size)

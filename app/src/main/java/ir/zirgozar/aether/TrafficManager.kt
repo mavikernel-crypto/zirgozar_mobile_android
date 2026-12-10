@@ -14,7 +14,7 @@ import java.util.UUID
 data class ShuntRule(
     val id: String,
     val remarks: String,
-    val action: String,     // proxy, direct, block
+    val action: String,
     val domains: List<String>,
     val ips: List<String>
 ) {
@@ -78,12 +78,10 @@ data class TrafficSettings(
 }
 
 object TrafficManager {
-    private const val PREFS = "zirgozar_traffic_prefs_v5"
+    private const val PREFS = "zirgozar_traffic_prefs_v7"
     private const val FULL_GEOSITE_MIN_BYTES = 3_500_000L
 
-    fun getGeoDir(context: Context): File {
-        return File(context.filesDir, "geo").apply { mkdirs() }
-    }
+    fun getGeoDir(context: Context): File = File(context.filesDir, "geo").apply { mkdirs() }
 
     fun ensureBundledGeo(context: Context) {
         val dir = getGeoDir(context)
@@ -92,9 +90,7 @@ object TrafficManager {
             if (!target.exists() || target.length() < 1024L) {
                 try {
                     context.assets.open("geo/$name").use { input ->
-                        FileOutputStream(target).use { output ->
-                            input.copyTo(output)
-                        }
+                        FileOutputStream(target).use { output -> input.copyTo(output) }
                     }
                 } catch (_: Throwable) {
                 }
@@ -113,12 +109,8 @@ object TrafficManager {
             }
             val rulesArr = j.optJSONArray("shuntRules")
             val rules = if (rulesArr != null) {
-                (0 until rulesArr.length()).mapNotNull { idx ->
-                    rulesArr.optJSONObject(idx)?.let { ShuntRule.fromJson(it) }
-                }
-            } else {
-                TrafficSettings().shuntRules
-            }
+                (0 until rulesArr.length()).mapNotNull { idx -> rulesArr.optJSONObject(idx)?.let { ShuntRule.fromJson(it) } }
+            } else TrafficSettings().shuntRules
             TrafficSettings(
                 routeIr = j.optBoolean("routeIr", true),
                 blockAds = j.optBoolean("blockAds", true),
@@ -178,10 +170,17 @@ object TrafficManager {
             downloadFile(siteUrl, File(dir, "geosite.dat"))
             val cur = load(context)
             save(context, cur.copy(geoSource = sourceId))
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong("last_geo_update_ms", System.currentTimeMillis()).apply()
             Pair(true, "فایل‌های GeoIP و Geosite با موفقیت به‌روزرسانی شدند.")
         } catch (t: Throwable) {
             Pair(false, "خطا در دانلود فایل‌های مسیریابی: ${t.message}")
         }
+    }
+
+    fun needsAutoGeoUpdate(context: Context): Boolean {
+        val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_geo_update_ms", 0L)
+        return System.currentTimeMillis() - last > 86_400_000L
     }
 
     private fun downloadFile(urlStr: String, dest: File) {
@@ -190,16 +189,10 @@ object TrafficManager {
             connectTimeout = 15000
             readTimeout = 45000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Zirgozar-Mobile/5.0")
+            setRequestProperty("User-Agent", "Zirgozar-Mobile/7.0")
         }
-        if (conn.responseCode !in 200..299) {
-            throw IllegalStateException("HTTP ${conn.responseCode}")
-        }
-        conn.inputStream.use { input ->
-            FileOutputStream(tmp).use { output ->
-                input.copyTo(output)
-            }
-        }
+        if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+        conn.inputStream.use { input -> FileOutputStream(tmp).use { output -> input.copyTo(output) } }
         conn.disconnect()
         if (tmp.length() < 1024L) {
             tmp.delete()
@@ -213,6 +206,7 @@ object TrafficManager {
         context: Context,
         appCfg: AetherConfig,
         xraySocksPort: Int,
+        xrayHttpPort: Int,
         backendSocksPort: Int
     ): String {
         ensureBundledGeo(context)
@@ -224,13 +218,15 @@ object TrafficManager {
         val hasFullGeoSite = geositeFile.exists() && geositeFile.length() >= FULL_GEOSITE_MIN_BYTES
         val traffic = load(context)
 
+        val listenAddr = if (appCfg.allowLan) "0.0.0.0" else "127.0.0.1"
+
         val root = JSONObject()
         root.put("log", JSONObject().put("loglevel", "warning"))
 
         val inbounds = JSONArray().apply {
             put(JSONObject().apply {
                 put("tag", "socks-in")
-                put("listen", "127.0.0.1")
+                put("listen", listenAddr)
                 put("port", xraySocksPort)
                 put("protocol", "socks")
                 put("settings", JSONObject().apply {
@@ -243,6 +239,19 @@ object TrafficManager {
                     put("routeOnly", true)
                 })
             })
+            if (appCfg.allowLan) {
+                put(JSONObject().apply {
+                    put("tag", "http-in")
+                    put("listen", "0.0.0.0")
+                    put("port", xrayHttpPort)
+                    put("protocol", "http")
+                    put("sniffing", JSONObject().apply {
+                        put("enabled", true)
+                        put("destOverride", JSONArray(listOf("http", "tls", "quic")))
+                        put("routeOnly", true)
+                    })
+                })
+            }
         }
         root.put("inbounds", inbounds)
 
@@ -315,20 +324,14 @@ object TrafficManager {
             })
         }
 
-        // 4. Block Ads (Lite-safe! Uses geosite:category-ads-all ONLY if full geosite.dat is installed)
+        // 4. Block Ads (Lite-safe)
         if (traffic.blockAds) {
             val adDomains = if (hasFullGeoSite) {
                 listOf("geosite:category-ads-all")
             } else {
                 listOf(
-                    "domain:doubleclick.net",
-                    "domain:googlesyndication.com",
-                    "domain:googleadservices.com",
-                    "domain:admob.com",
-                    "domain:yektanet.com",
-                    "domain:tapsell.ir",
-                    "domain:adivery.com",
-                    "domain:sabavision.com"
+                    "domain:doubleclick.net", "domain:googlesyndication.com", "domain:googleadservices.com",
+                    "domain:admob.com", "domain:yektanet.com", "domain:tapsell.ir", "domain:adivery.com", "domain:sabavision.com"
                 )
             }
             rules.put(JSONObject().apply {
@@ -347,8 +350,13 @@ object TrafficManager {
             })
         }
 
-        // 6. Block QUIC (UDP 443)
-        if (traffic.blockQuic == "1") {
+        // 6. Block QUIC (UDP 443) — Fixed auto mode! Blocks UDP 443 on H2/TCP transports so browsers don't stall
+        val shouldBlockQuic = when (traffic.blockQuic) {
+            "1" -> true
+            "auto" -> (appCfg.activeEngine == "aether" && appCfg.transport == "h2") || appCfg.activeEngine == "xray"
+            else -> false
+        }
+        if (shouldBlockQuic) {
             rules.put(JSONObject().apply {
                 put("type", "field")
                 put("network", "udp")
@@ -357,7 +365,7 @@ object TrafficManager {
             })
         }
 
-        // 7. Direct Game Sites (Lite-safe)
+        // 7. Direct Game Sites
         if (traffic.routeGames) {
             val gDoms = traffic.gameDomains.filter { filterGeoSiteToken(it, hasGeoSite, hasFullGeoSite) }
             if (gDoms.isNotEmpty()) {
@@ -369,7 +377,7 @@ object TrafficManager {
             }
         }
 
-        // 8. Iran Traffic Split (geosite:ir & geoip:ir are present in BOTH Lite and Full!)
+        // 8. Iran Traffic Split
         if (traffic.routeIr) {
             val irDoms = mutableListOf("regexp:.*\\.ir$")
             if (hasGeoSite) irDoms.add(0, "geosite:ir")
@@ -471,7 +479,6 @@ object TrafficManager {
             put("port", port)
             put("users", JSONArray().put(user))
         })
-
         return JSONObject().apply {
             put("tag", "proxy")
             put("protocol", "vless")
@@ -499,7 +506,6 @@ object TrafficManager {
             put("port", port)
             put("password", pass)
         })
-
         return JSONObject().apply {
             put("tag", "proxy")
             put("protocol", "trojan")
@@ -532,7 +538,6 @@ object TrafficManager {
             put("port", port)
             put("users", JSONArray().put(user))
         })
-
         return JSONObject().apply {
             put("tag", "proxy")
             put("protocol", "vmess")
@@ -546,7 +551,6 @@ object TrafficManager {
         val decodedFull = if (!body.contains("@")) {
             String(Base64.decode(body, Base64.URL_SAFE or Base64.NO_WRAP or Base64.DEFAULT), Charsets.UTF_8)
         } else body
-
         val userPart = decodedFull.substringBeforeLast("@")
         val hostPart = decodedFull.substringAfterLast("@").trimEnd('/')
         val cred = if (userPart.contains(":")) userPart else {
@@ -571,14 +575,8 @@ object TrafficManager {
     }
 
     private fun buildStreamSettings(
-        network: String,
-        security: String,
-        sni: String,
-        fp: String,
-        path: String,
-        hostHeader: String,
-        pbk: String,
-        sid: String
+        network: String, security: String, sni: String, fp: String,
+        path: String, hostHeader: String, pbk: String, sid: String
     ): JSONObject {
         return JSONObject().apply {
             put("network", network)

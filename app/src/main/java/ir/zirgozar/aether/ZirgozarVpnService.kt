@@ -12,7 +12,9 @@ import hev.htproxy.TProxyService
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 
 class ZirgozarVpnService : VpnService() {
@@ -27,7 +29,9 @@ class ZirgozarVpnService : VpnService() {
     companion object {
         const val ACTION_START = "ir.zirgozar.aether.START"
         const val ACTION_STOP = "ir.zirgozar.aether.STOP"
+        const val ACTION_RECONNECT = "ir.zirgozar.aether.RECONNECT"
         const val XRAY_SOCKS_PORT = 10808
+        const val XRAY_HTTP_PORT = 10809
         private const val BACKEND_SOCKS_PORT = 10818
         private const val CHANNEL_ID = "zirgozar_mobile_vpn"
         private const val NOTIF_ID = 101
@@ -38,6 +42,12 @@ class ZirgozarVpnService : VpnService() {
             ACTION_STOP -> {
                 stopVpn()
                 return START_NOT_STICKY
+            }
+            ACTION_RECONNECT -> {
+                stopping = true
+                cleanupResources(keepStatus = true)
+                startForeground(NOTIF_ID, buildNotification("در حال اتصال مجدد هوشمند..."))
+                startVpn()
             }
             ACTION_START, null -> {
                 if (VpnStateStore.status == "CONNECTING" || VpnStateStore.status == "CONNECTED") {
@@ -51,6 +61,13 @@ class ZirgozarVpnService : VpnService() {
         return START_STICKY
     }
 
+    // FIX BUG #1: Cleanly stop all cores when user disconnects from Android system VPN settings
+    override fun onRevoke() {
+        VpnStateStore.appendLog("[Zirgozar] اتصال توسط سیستم‌عامل اندروید قطع شد (onRevoke).")
+        stopVpn()
+        super.onRevoke()
+    }
+
     private fun startVpn() {
         stopping = false
         tproxyStarted = false
@@ -61,9 +78,12 @@ class ZirgozarVpnService : VpnService() {
         VpnStateStore.rxSpeedBps = 0L
         VpnStateStore.txSpeedBps = 0L
         VpnStateStore.lastPingMs = -1
+        VpnStateStore.lanProxyInfo = ""
         VpnStateStore.clearLogs()
+        ZirgozarTileService.requestSync(this)
 
         workerThread = Thread {
+            var triggerFailover = false
             try {
                 val cfg = AetherConfig.load(this)
                 val stateDir = File(filesDir, "aether_state").apply { mkdirs() }
@@ -72,57 +92,79 @@ class ZirgozarVpnService : VpnService() {
                 val xrayBin = CoreManager.resolveBinary(this, "xray")
                     ?: throw IllegalStateException("هسته مرکزی Xray در برنامه یافت نشد.")
 
-                if (cfg.activeEngine == "aether") {
-                    val aetherBin = CoreManager.resolveBinary(this, "aether")
-                        ?: throw IllegalStateException("هسته Aether یافت نشد.")
-                    val cmd = cfg.buildAetherCommand(
-                        aetherBin = aetherBin,
-                        stateDir = stateDir,
-                        socksPort = BACKEND_SOCKS_PORT,
-                        forceScanOnly = false
-                    )
-                    VpnStateStore.appendLog("[Aether] اجرای هسته Aether روی پورت $BACKEND_SOCKS_PORT...")
-                    val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir)
-                    backendProcess = proc
-                    pipeLogs(proc, "Aether")
+                // 1. Launch backend core (Aether / sing-box / Mihomo)
+                when (cfg.activeEngine) {
+                    "aether" -> {
+                        val aetherBin = CoreManager.resolveBinary(this, "aether")
+                            ?: throw IllegalStateException("هسته Aether یافت نشد.")
+                        val cmd = cfg.buildAetherCommand(aetherBin, stateDir, BACKEND_SOCKS_PORT, forceScanOnly = false)
+                        VpnStateStore.appendLog("[Aether] اجرای هسته Aether روی پورت $BACKEND_SOCKS_PORT...")
+                        val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir)
+                        backendProcess = proc
+                        pipeLogs(proc, "Aether")
 
-                    var backendReady = false
-                    for (i in 1..120) {
-                        if (stopping || !proc.isAlive) break
-                        if (isLocalPortOpen(BACKEND_SOCKS_PORT)) {
-                            backendReady = true
-                            break
+                        var backendReady = false
+                        for (i in 1..120) {
+                            if (stopping || !proc.isAlive) break
+                            if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { backendReady = true; break }
+                            Thread.sleep(500)
                         }
-                        Thread.sleep(500)
+                        if (!backendReady || stopping) {
+                            throw IllegalStateException("هسته Aether نتوانست به درگاه وصل شود. «اسکن اندپوینت» را بزنید.")
+                        }
+                        VpnStateStore.appendLog("[OK] هسته آزاد Aether آماده به کار شد.")
                     }
-                    if (!backendReady || stopping) {
-                        throw IllegalStateException("هسته Aether نتوانست به درگاه وصل شود. کادر لاگ را ببینید یا «اسکن اندپوینت» را بزنید.")
+                    "singbox" -> {
+                        val sbBin = CoreManager.resolveBinary(this, "singbox")
+                            ?: throw IllegalStateException("هسته sing-box یافت نشد.")
+                        val sbJson = SingBoxConfigBuilder.buildConfig(cfg.customNodeLink, BACKEND_SOCKS_PORT)
+                            ?: throw IllegalStateException("فرمت کانفیگ Hysteria2 / TUIC / WireGuard معتبر نیست.")
+                        val sbCfgFile = File(cacheDir, "singbox-backend.json")
+                        sbCfgFile.writeText(sbJson)
+                        VpnStateStore.appendLog("[sing-box] اجرای هسته sing-box (Hysteria2/TUIC/WireGuard)...")
+                        val proc = EndpointScanner.startBinaryWithFallback(
+                            this, "singbox",
+                            listOf(sbBin.absolutePath, "run", "-c", sbCfgFile.absolutePath),
+                            cacheDir
+                        )
+                        backendProcess = proc
+                        pipeLogs(proc, "sing-box")
+
+                        var sbReady = false
+                        for (i in 1..40) {
+                            if (stopping || !proc.isAlive) break
+                            if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { sbReady = true; break }
+                            Thread.sleep(250)
+                        }
+                        if (!sbReady || stopping) throw IllegalStateException("هسته sing-box آماده نشد.")
+                        VpnStateStore.appendLog("[OK] هسته sing-box آماده شد.")
                     }
-                    VpnStateStore.appendLog("[OK] هسته آزاد Aether آماده به کار شد.")
-                } else if (cfg.activeEngine == "mihomo") {
-                    val mihomoBin = CoreManager.resolveBinary(this, "mihomo")
-                        ?: throw IllegalStateException("هسته Mihomo یافت نشد.")
-                    val mihomoDir = File(filesDir, "mihomo_state").apply { mkdirs() }
-                    val cfgFile = File(mihomoDir, "config.yaml")
-                    val yamlContent = cfg.mihomoConfig.ifBlank {
-                        throw IllegalStateException("لطفاً کانفیگ YAML کلش متا را در بخش تنظیمات Mihomo وارد کنید.")
+                    "mihomo" -> {
+                        val mihomoBin = CoreManager.resolveBinary(this, "mihomo")
+                            ?: throw IllegalStateException("هسته Mihomo یافت نشد.")
+                        val mihomoDir = File(filesDir, "mihomo_state").apply { mkdirs() }
+                        val cfgFile = File(mihomoDir, "config.yaml")
+                        val yamlContent = cfg.mihomoConfig.ifBlank {
+                            throw IllegalStateException("لطفاً کانفیگ YAML کلش متا را وارد کنید.")
+                        }
+                        cfgFile.writeText("mixed-port: $BACKEND_SOCKS_PORT\nallow-lan: false\nmode: global\n$yamlContent")
+                        val proc = EndpointScanner.startBinaryWithFallback(
+                            this, "mihomo",
+                            listOf(mihomoBin.absolutePath, "-d", mihomoDir.absolutePath, "-f", cfgFile.absolutePath),
+                            mihomoDir
+                        )
+                        backendProcess = proc
+                        pipeLogs(proc, "Mihomo")
+                        Thread.sleep(1500)
                     }
-                    cfgFile.writeText("mixed-port: $BACKEND_SOCKS_PORT\nallow-lan: false\nmode: global\n$yamlContent")
-                    val proc = EndpointScanner.startBinaryWithFallback(
-                        this,
-                        "mihomo",
-                        listOf(mihomoBin.absolutePath, "-d", mihomoDir.absolutePath, "-f", cfgFile.absolutePath),
-                        mihomoDir
-                    )
-                    backendProcess = proc
-                    pipeLogs(proc, "Mihomo")
-                    Thread.sleep(1500)
                 }
 
+                // 2. Start Xray Central Routing Engine
                 val xrayConfigJson = TrafficManager.buildXrayConfig(
                     context = this,
                     appCfg = cfg,
                     xraySocksPort = XRAY_SOCKS_PORT,
+                    xrayHttpPort = XRAY_HTTP_PORT,
                     backendSocksPort = BACKEND_SOCKS_PORT
                 )
                 val xrayConfigFile = File(cacheDir, "xray-routing.json")
@@ -142,16 +184,12 @@ class ZirgozarVpnService : VpnService() {
                 var xrayReady = false
                 for (i in 1..40) {
                     if (stopping || !xProc.isAlive) break
-                    if (isLocalPortOpen(XRAY_SOCKS_PORT)) {
-                        xrayReady = true
-                        break
-                    }
+                    if (isLocalPortOpen(XRAY_SOCKS_PORT)) { xrayReady = true; break }
                     Thread.sleep(250)
                 }
-                if (!xrayReady || stopping) {
-                    throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
-                }
+                if (!xrayReady || stopping) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
 
+                // 3. Build Android TUN Interface (IPv4 + IPv6 Leak Protection + Per-App Split Tunneling)
                 val builder = Builder()
                     .setSession("Zirgozar Mobile")
                     .setMtu(1280)
@@ -160,48 +198,45 @@ class ZirgozarVpnService : VpnService() {
                     .addDnsServer("8.8.8.8")
                     .addDnsServer("1.1.1.1")
 
-                // Apply Per-App Split Tunneling
+                if (cfg.ipv6Protect) {
+                    try {
+                        builder.addAddress("fdfe:dcba:9876::1", 126)
+                        builder.addRoute("::", 0)
+                    } catch (_: Throwable) {
+                    }
+                }
+
                 val splitMode = SplitTunnelManager.getMode(this)
                 val splitPkgs = SplitTunnelManager.getSelectedPackages(this)
                 if (splitMode == "only" && splitPkgs.isNotEmpty()) {
                     var count = 0
                     for (pkg in splitPkgs) {
                         if (pkg == packageName) continue
-                        try {
-                            builder.addAllowedApplication(pkg)
-                            count++
-                        } catch (_: Throwable) {
-                        }
+                        try { builder.addAllowedApplication(pkg); count++ } catch (_: Throwable) {}
                     }
-                    VpnStateStore.appendLog("[Split] حالت «فقط برنامه‌های انتخاب‌شده» برای $count برنامه فعال شد.")
+                    VpnStateStore.appendLog("[Split] فقط $count برنامه انتخاب‌شده از تونل عبور می‌کنند.")
                 } else {
-                    try {
-                        builder.addDisallowedApplication(packageName)
-                    } catch (_: Throwable) {
-                    }
+                    try { builder.addDisallowedApplication(packageName) } catch (_: Throwable) {}
                     if (splitMode == "bypass" && splitPkgs.isNotEmpty()) {
                         var count = 0
                         for (pkg in splitPkgs) {
                             if (pkg == packageName) continue
-                            try {
-                                builder.addDisallowedApplication(pkg)
-                                count++
-                            } catch (_: Throwable) {
-                            }
+                            try { builder.addDisallowedApplication(pkg); count++ } catch (_: Throwable) {}
                         }
-                        VpnStateStore.appendLog("[Split] حالت «دور زدن VPN» برای $count برنامه فعال شد.")
+                        VpnStateStore.appendLog("[Split] $count برنامه ایرانی/بانکی مستقیم از نت ایران عبور می‌کنند.")
                     }
                 }
 
-                val pfd = builder.establish()
-                    ?: throw IllegalStateException("مجوز VPN توسط سیستم‌عامل تایید نشد.")
+                val pfd = builder.establish() ?: throw IllegalStateException("مجوز VPN توسط سیستم‌عامل تایید نشد.")
                 vpnInterface = pfd
 
                 val tproxyCfg = File(cacheDir, "tproxy.yml")
+                val ipv6Line = if (cfg.ipv6Protect) "  ipv6: 'fdfe:dcba:9876::1'\n" else ""
                 tproxyCfg.writeText(
                     "tunnel:\n" +
                     "  mtu: 1280\n" +
                     "  ipv4: 198.18.0.1\n" +
+                    ipv6Line +
                     "socks5:\n" +
                     "  port: $XRAY_SOCKS_PORT\n" +
                     "  address: 127.0.0.1\n" +
@@ -217,8 +252,15 @@ class ZirgozarVpnService : VpnService() {
                 if (!started) throw IllegalStateException("خطا در راه‌اندازی پل ترافیک tun2socks.")
                 tproxyStarted = true
 
+                if (cfg.allowLan) {
+                    val lanIp = findLocalLanIp() ?: "192.168.43.1"
+                    VpnStateStore.lanProxyInfo = "HTTP: $lanIp:$XRAY_HTTP_PORT  |  SOCKS5: $lanIp:$XRAY_SOCKS_PORT"
+                    VpnStateStore.appendLog("[LAN] اشتراک‌گذاری هات‌اسپات فعال شد -> ${VpnStateStore.lanProxyInfo}")
+                }
+
                 val engineLabel = when (cfg.activeEngine) {
                     "xray" -> cfg.selectedNodeLabel.ifBlank { "Xray-core" }
+                    "singbox" -> cfg.selectedNodeLabel.ifBlank { "sing-box" }
                     "mihomo" -> "Mihomo"
                     else -> "Aether (${cfg.sni})"
                 }
@@ -227,9 +269,13 @@ class ZirgozarVpnService : VpnService() {
                 VpnStateStore.statusMessage = "متصل • $engineLabel"
                 VpnStateStore.appendLog("[OK] اتصال کامل برقرار شد! تفکیک ترافیک ایران فعال است.")
                 updateNotification("متصل — زیرگذر ($engineLabel)")
+                ZirgozarTileService.requestSync(this)
 
+                // 4. Telemetry + Auto-Failover Watchdog Loop
                 var prevRx = 0L
                 var prevTx = 0L
+                var secCounter = 0
+                var failStreak = 0
 
                 while (!stopping && xProc.isAlive && (backendProcess == null || backendProcess!!.isAlive)) {
                     try {
@@ -246,10 +292,32 @@ class ZirgozarVpnService : VpnService() {
                         }
                     } catch (_: Throwable) {
                     }
+
+                    secCounter++
+                    if (cfg.autoFailover && secCounter >= 45 && secCounter % 45 == 0) {
+                        val ok = EndpointScanner.verifySocksConnectivity(XRAY_SOCKS_PORT)
+                        if (ok) {
+                            failStreak = 0
+                        } else {
+                            failStreak++
+                            VpnStateStore.appendLog("[Watchdog] هشدار اختلال اتصال ($failStreak/3)...")
+                            if (failStreak >= 3) {
+                                VpnStateStore.appendLog("[Watchdog] قطع شدن مسیر تایید شد؛ در حال سوئیچ هوشمند خودکار...")
+                                if (cfg.activeEngine == "xray" || cfg.activeEngine == "singbox") {
+                                    val next = SubscriptionManager.selectNextFailoverNode(this, cfg.customNodeLink)
+                                    if (next != null) {
+                                        VpnStateStore.appendLog("[Watchdog] سوئیچ به سرور جایگزین: ${next.name}")
+                                    }
+                                }
+                                triggerFailover = true
+                                break
+                            }
+                        }
+                    }
                     Thread.sleep(1000)
                 }
 
-                if (!stopping) {
+                if (!stopping && !triggerFailover) {
                     VpnStateStore.status = "ERROR"
                     VpnStateStore.statusMessage = "اتصال هسته متوقف شد."
                     VpnStateStore.appendLog("[Error] یکی از هسته‌های فعال متوقف شد.")
@@ -261,10 +329,34 @@ class ZirgozarVpnService : VpnService() {
                     VpnStateStore.appendLog("[Error] ${t.message}")
                 }
             } finally {
-                cleanupResources()
-                stopSelf()
+                cleanupResources(keepStatus = triggerFailover)
+                if (triggerFailover && !stopping) {
+                    val retry = Intent(this, ZirgozarVpnService::class.java).apply { action = ACTION_RECONNECT }
+                    startService(retry)
+                } else {
+                    stopSelf()
+                }
             }
         }.apply { start() }
+    }
+
+    private fun findLocalLanIp(): String? {
+        return try {
+            val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
+            while (ifaces.hasMoreElements()) {
+                val nif = ifaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                        val ip = addr.hostAddress ?: continue
+                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) return ip
+                    }
+                }
+            }
+            null
+        } catch (_: Throwable) { null }
     }
 
     private fun pipeLogs(proc: Process, tag: String) {
@@ -276,92 +368,59 @@ class ZirgozarVpnService : VpnService() {
                         line?.let { VpnStateStore.appendLog("[$tag] $it") }
                     }
                 }
-            } catch (_: Throwable) {
-            }
+            } catch (_: Throwable) {}
         }.start()
     }
 
     private fun isLocalPortOpen(port: Int): Boolean {
         return try {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress("127.0.0.1", port), 250)
-                true
-            }
-        } catch (_: Throwable) {
-            false
-        }
+            Socket().use { socket -> socket.connect(InetSocketAddress("127.0.0.1", port), 250); true }
+        } catch (_: Throwable) { false }
     }
 
-    private fun cleanupResources() {
+    private fun cleanupResources(keepStatus: Boolean = false) {
         VpnStateStore.connectedAtMs = 0L
         VpnStateStore.rxSpeedBps = 0L
         VpnStateStore.txSpeedBps = 0L
+        VpnStateStore.lanProxyInfo = ""
         if (tproxyStarted) {
-            try {
-                TProxyService.TProxyStopService()
-            } catch (_: Throwable) {
-            }
+            try { TProxyService.TProxyStopService() } catch (_: Throwable) {}
             tproxyStarted = false
         }
-        try {
-            vpnInterface?.close()
-            vpnInterface = null
-        } catch (_: Throwable) {
-        }
-        try {
-            xrayProcess?.destroy()
-            xrayProcess = null
-        } catch (_: Throwable) {
-        }
-        try {
-            backendProcess?.destroy()
-            backendProcess = null
-        } catch (_: Throwable) {
-        }
-        if (VpnStateStore.status != "ERROR") {
+        try { vpnInterface?.close(); vpnInterface = null } catch (_: Throwable) {}
+        try { xrayProcess?.destroy(); xrayProcess = null } catch (_: Throwable) {}
+        try { backendProcess?.destroy(); backendProcess = null } catch (_: Throwable) {}
+        if (!keepStatus && VpnStateStore.status != "ERROR") {
             VpnStateStore.status = "DISCONNECTED"
             VpnStateStore.statusMessage = "آماده اتصال به شبکه آزاد"
         }
-        try {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Throwable) {
+        if (!keepStatus) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
         }
+        ZirgozarTileService.requestSync(this)
     }
 
     private fun stopVpn() {
         stopping = true
         VpnStateStore.appendLog("[Zirgozar] در حال قطع اتصال...")
-        cleanupResources()
+        cleanupResources(keepStatus = false)
         stopSelf()
     }
 
     override fun onDestroy() {
         stopping = true
-        cleanupResources()
+        cleanupResources(keepStatus = false)
         super.onDestroy()
     }
 
     private fun buildNotification(text: String): Notification {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "سرویس تونل زیرگذر",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "سرویس تونل زیرگذر", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
-        val openIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
+        val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
+        else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder
             .setContentTitle("زیرگذر موبایل")
             .setContentText(text)
@@ -372,9 +431,6 @@ class ZirgozarVpnService : VpnService() {
     }
 
     private fun updateNotification(text: String) {
-        try {
-            getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(text))
-        } catch (_: Throwable) {
-        }
+        try { getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(text)) } catch (_: Throwable) {}
     }
 }

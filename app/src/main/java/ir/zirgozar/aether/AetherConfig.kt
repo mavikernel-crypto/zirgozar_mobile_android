@@ -6,23 +6,27 @@ import org.json.JSONObject
 import java.io.File
 
 data class AetherConfig(
-    val activeEngine: String = "aether",      // aether, xray, mihomo
-    val customNodeLink: String = "",          // vless://, vmess://, trojan://, ss://
-    val selectedNodeLabel: String = "",       // Display remark of active Xray node
-    val mihomoConfig: String = "",            // YAML for Mihomo
-    val protocol: String = "masque",          // masque, wg, wg-over-masque, gool, mim
-    val transport: String = "h2",             // h2, h3
-    val scan: String = "balanced",            // turbo, balanced, thorough, verified, stealth, ironclad
-    val ip: String = "v4",                    // v4, v6, both
-    val noize: String = "firewall",           // firewall, gfw, light, balanced, aggressive, off
+    val activeEngine: String = "aether",      // aether, xray, singbox, mihomo
+    val customNodeLink: String = "",          // vless/vmess/trojan/ss/hy2/tuic/wg or WireGuard .conf text
+    val selectedNodeLabel: String = "",
+    val mihomoConfig: String = "",
+    val protocol: String = "masque",
+    val transport: String = "h2",
+    val scan: String = "balanced",
+    val ip: String = "v4",
+    val noize: String = "firewall",
     val fragment: Boolean = false,
     val quickReconnect: Boolean = true,
     val ech: Boolean = false,
-    val fingerprint: String = "firefox",      // chrome, semi-python, firefox, go
+    val fingerprint: String = "firefox",
     val peer: String = "",
     val innerPeer: String = "",
     val sni: String = "openai.com",
-    val remark: String = "زیرگذر-موبایل"
+    val remark: String = "زیرگذر-موبایل",
+    val allowLan: Boolean = false,
+    val autoFailover: Boolean = true,
+    val ipv6Protect: Boolean = true,
+    val autoUpdate24h: Boolean = true
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -43,6 +47,10 @@ data class AetherConfig(
             put("innerPeer", innerPeer)
             put("sni", sni)
             put("remark", remark)
+            put("allowLan", allowLan)
+            put("autoFailover", autoFailover)
+            put("ipv6Protect", ipv6Protect)
+            put("autoUpdate24h", autoUpdate24h)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -56,9 +64,7 @@ data class AetherConfig(
         sb.append("&scan=").append(Uri.encode(scan))
         sb.append("&ip=").append(Uri.encode(ip))
         sb.append("&transport=").append(Uri.encode(transport))
-        if (sni.isNotBlank()) {
-            sb.append("&sni=").append(Uri.encode(sni.trim()))
-        }
+        if (sni.isNotBlank()) sb.append("&sni=").append(Uri.encode(sni.trim()))
         if (fingerprint.isNotBlank() && fingerprint != "chrome") {
             sb.append("&fingerprint=").append(Uri.encode(fingerprint))
         }
@@ -70,11 +76,8 @@ data class AetherConfig(
         if (peer.isNotBlank() && protocol !in listOf("masque", "wg")) {
             sb.append("&outer=").append(Uri.encode(peer.trim()))
         }
-        if (innerPeer.isNotBlank()) {
-            sb.append("&inner=").append(Uri.encode(innerPeer.trim()))
-        }
-        val tag = remark.ifBlank { "زیرگذر-موبایل" }
-        sb.append("#").append(Uri.encode(tag))
+        if (innerPeer.isNotBlank()) sb.append("&inner=").append(Uri.encode(innerPeer.trim()))
+        sb.append("#").append(Uri.encode(remark.ifBlank { "زیرگذر-موبایل" }))
         return sb.toString()
     }
 
@@ -95,21 +98,10 @@ data class AetherConfig(
         )
 
         when (protocol) {
-            "wg", "masque", "mim" -> {
-                cmd.add("--protocol")
-                cmd.add(protocol)
-            }
-            "wg-over-masque" -> {
-                cmd.add("--protocol")
-                cmd.add("gool")
-            }
-            "gool" -> {
-                cmd.add("--gool-classic")
-            }
-            else -> {
-                cmd.add("--protocol")
-                cmd.add("masque")
-            }
+            "wg", "masque", "mim" -> { cmd.add("--protocol"); cmd.add(protocol) }
+            "wg-over-masque" -> { cmd.add("--protocol"); cmd.add("gool") }
+            "gool" -> cmd.add("--gool-classic")
+            else -> { cmd.add("--protocol"); cmd.add("masque") }
         }
 
         if (protocol in listOf("masque", "wg-over-masque", "mim")) {
@@ -123,26 +115,15 @@ data class AetherConfig(
         cmd.add("--noize")
         cmd.add(validNoize)
 
-        if (fragment) {
-            cmd.add("--fragment")
-        }
-
+        if (fragment) cmd.add("--fragment")
         if (ech) {
-            cmd.add("--ech")
-            cmd.add("auto")
-            cmd.add("--ech-dns")
-            cmd.add("udp://8.8.8.8")
+            cmd.add("--ech"); cmd.add("auto")
+            cmd.add("--ech-dns"); cmd.add("udp://8.8.8.8")
         }
-
-        if (quickReconnect && !forceScanOnly) {
-            cmd.add("--quick-reconnect")
-        } else {
-            cmd.add("--no-quick-reconnect")
-        }
+        if (quickReconnect && !forceScanOnly) cmd.add("--quick-reconnect") else cmd.add("--no-quick-reconnect")
 
         if (sni.isNotBlank() && protocol in listOf("masque", "wg-over-masque", "mim")) {
-            cmd.add("--masque-sni")
-            cmd.add(sni.trim())
+            cmd.add("--masque-sni"); cmd.add(sni.trim())
         }
 
         val ciphers = when (fingerprint) {
@@ -152,50 +133,29 @@ data class AetherConfig(
             else -> ""
         }
         if (ciphers.isNotEmpty()) {
-            cmd.add("--tls-ciphers")
-            cmd.add(ciphers)
+            cmd.add("--tls-ciphers"); cmd.add(ciphers)
             cmd.add("--disable-grease")
         }
 
         if (!forceScanOnly && peer.isNotBlank()) {
             when (protocol) {
-                "gool" -> {
-                    cmd.add("--wiw-outer")
-                    cmd.add(peer)
-                }
-                "mim" -> {
-                    cmd.add("--mim-outer")
-                    cmd.add(peer)
-                }
-                else -> {
-                    cmd.add("--peer")
-                    cmd.add(peer)
-                }
+                "gool" -> { cmd.add("--wiw-outer"); cmd.add(peer) }
+                "mim" -> { cmd.add("--mim-outer"); cmd.add(peer) }
+                else -> { cmd.add("--peer"); cmd.add(peer) }
             }
         }
-
         if (!forceScanOnly && innerPeer.isNotBlank()) {
             when (protocol) {
-                "wg-over-masque" -> {
-                    cmd.add("--gool-peer")
-                    cmd.add(innerPeer)
-                }
-                "gool" -> {
-                    cmd.add("--wiw-inner")
-                    cmd.add(innerPeer)
-                }
-                "mim" -> {
-                    cmd.add("--mim-inner")
-                    cmd.add(innerPeer)
-                }
+                "wg-over-masque" -> { cmd.add("--gool-peer"); cmd.add(innerPeer) }
+                "gool" -> { cmd.add("--wiw-inner"); cmd.add(innerPeer) }
+                "mim" -> { cmd.add("--mim-inner"); cmd.add(innerPeer) }
             }
         }
-
         return cmd
     }
 
     companion object {
-        private const val PREFS = "zirgozar_mobile_prefs_v5"
+        private const val PREFS = "zirgozar_mobile_prefs_v7"
         const val DEFAULT_ZIRGOZAR_LINK =
             "aether://?protocol=masque&scan=balanced&ip=v4&transport=h2&sni=openai.com&fingerprint=firefox#%D8%B2%DB%8C%D8%B1%DA%AF%D8%B0%D8%B1-%D9%85%D9%88%D8%A8%D8%A7%DB%8C%D9%84"
 
@@ -218,7 +178,11 @@ data class AetherConfig(
                 peer = sp.getString("peer", "") ?: "",
                 innerPeer = sp.getString("innerPeer", "") ?: "",
                 sni = sp.getString("sni", "openai.com") ?: "openai.com",
-                remark = sp.getString("remark", "زیرگذر-موبایل") ?: "زیرگذر-موبایل"
+                remark = sp.getString("remark", "زیرگذر-موبایل") ?: "زیرگذر-موبایل",
+                allowLan = sp.getBoolean("allowLan", false),
+                autoFailover = sp.getBoolean("autoFailover", true),
+                ipv6Protect = sp.getBoolean("ipv6Protect", true),
+                autoUpdate24h = sp.getBoolean("autoUpdate24h", true)
             )
         }
 
@@ -241,6 +205,10 @@ data class AetherConfig(
                 .putString("innerPeer", cfg.innerPeer)
                 .putString("sni", cfg.sni)
                 .putString("remark", cfg.remark)
+                .putBoolean("allowLan", cfg.allowLan)
+                .putBoolean("autoFailover", cfg.autoFailover)
+                .putBoolean("ipv6Protect", cfg.ipv6Protect)
+                .putBoolean("autoUpdate24h", cfg.autoUpdate24h)
                 .apply()
         }
 
@@ -263,7 +231,11 @@ data class AetherConfig(
                 peer = j.optString("peer", "").trim(),
                 innerPeer = j.optString("innerPeer", "").trim(),
                 sni = j.optString("sni", "openai.com").trim().ifEmpty { "openai.com" },
-                remark = j.optString("remark", "زیرگذر-موبایل").trim().ifEmpty { "زیرگذر-موبایل" }
+                remark = j.optString("remark", "زیرگذر-موبایل").trim().ifEmpty { "زیرگذر-موبایل" },
+                allowLan = j.optBoolean("allowLan", false),
+                autoFailover = j.optBoolean("autoFailover", true),
+                ipv6Protect = j.optBoolean("ipv6Protect", true),
+                autoUpdate24h = j.optBoolean("autoUpdate24h", true)
             )
         }
 
