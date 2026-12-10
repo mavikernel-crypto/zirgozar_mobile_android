@@ -1,4 +1,4 @@
-name: Build & Release Zirgozar Mobile v9 Turbo
+name: Build & Release Zirgozar Mobile v10 Master (maviamin)
 
 on:
   push:
@@ -139,7 +139,7 @@ jobs:
             keytool -genkeypair -v -keystore app/release.jks -storetype PKCS12 \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -alias zirgozar -storepass zirgozar1234 -keypass zirgozar1234 \
-              -dname "CN=Zirgozar Mobile, OU=Network, O=Zirgozar, L=Tehran, C=IR"
+              -dname "CN=Zirgozar Mobile, OU=maviamin, O=maviamin, L=Tehran, C=IR"
             echo "ZIRGOZAR_STORE_PASS=zirgozar1234" >> $GITHUB_ENV
             echo "ZIRGOZAR_KEY_ALIAS=zirgozar" >> $GITHUB_ENV
             echo "ZIRGOZAR_KEY_PASS=zirgozar1234" >> $GITHUB_ENV
@@ -153,8 +153,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v9.0.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((900 + BUILD_NUM)) -PversionNameOverride="9.0.${BUILD_NUM}"
+          echo "RELEASE_TAG=v10.0.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1000 + BUILD_NUM)) -PversionNameOverride="10.0.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -163,7 +163,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v9-Turbo-APK
+          name: Zirgozar-Mobile-v10-maviamin-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
@@ -171,7 +171,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
-          body: "Automated Release build with Aether, Xray-core, Xray-Patterniha, sing-box, Mihomo & Turbo RAM/CPU optimizations."
+          body: "Zirgozar Mobile v10 Master by maviamin — 5-Core Engine (Aether, Xray, Patterniha, sing-box, Mihomo), Home Widget, Smart Network Profiles, Traffic Charts, Exit IP & Chain Proxy."
           files: Zirgozar-Mobile-Release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
