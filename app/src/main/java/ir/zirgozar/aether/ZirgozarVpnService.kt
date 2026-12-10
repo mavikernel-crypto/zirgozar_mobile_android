@@ -16,6 +16,9 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
 
 class ZirgozarVpnService : VpnService() {
 
@@ -23,8 +26,9 @@ class ZirgozarVpnService : VpnService() {
     private var backendProcess: Process? = null
     private var xrayProcess: Process? = null
     private var workerThread: Thread? = null
-    @Volatile private var stopping = false
-    @Volatile private var tproxyStarted = false
+    private val stopping = AtomicBoolean(false)
+    private val tproxyStarted = AtomicBoolean(false)
+    private val lifecycleLock = ReentrantLock()
 
     companion object {
         const val ACTION_START = "ir.zirgozar.aether.START"
@@ -44,7 +48,7 @@ class ZirgozarVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_RECONNECT -> {
-                stopping = true
+                stopping.set(true)
                 cleanupResources(keepStatus = true)
                 startForeground(NOTIF_ID, buildNotification("در حال اتصال مجدد هوشمند..."))
                 startVpn()
@@ -69,8 +73,8 @@ class ZirgozarVpnService : VpnService() {
     }
 
     private fun startVpn() {
-        stopping = false
-        tproxyStarted = false
+        stopping.set(false)
+        tproxyStarted.set(false)
         VpnStateStore.status = "CONNECTING"
         VpnStateStore.statusMessage = "در حال اتصال و اعمال قوانین تفکیک ترافیک..."
         VpnStateStore.rxBytes = 0L
@@ -105,11 +109,11 @@ class ZirgozarVpnService : VpnService() {
 
                         var backendReady = false
                         for (i in 1..120) {
-                            if (stopping || !proc.isAlive) break
+                            if (stopping.get() || !proc.isAlive) break
                             if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { backendReady = true; break }
                             Thread.sleep(500)
                         }
-                        if (!backendReady || stopping) {
+                        if (!backendReady || stopping.get()) {
                             throw IllegalStateException("هسته Aether نتوانست به درگاه وصل شود. «اسکن اندپوینت» را بزنید.")
                         }
                         VpnStateStore.appendLog("[OK] هسته آزاد Aether آماده به کار شد.")
@@ -132,11 +136,11 @@ class ZirgozarVpnService : VpnService() {
 
                         var sbReady = false
                         for (i in 1..40) {
-                            if (stopping || !proc.isAlive) break
+                            if (stopping.get() || !proc.isAlive) break
                             if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { sbReady = true; break }
                             Thread.sleep(250)
                         }
-                        if (!sbReady || stopping) throw IllegalStateException("هسته sing-box آماده نشد.")
+                        if (!sbReady || stopping.get()) throw IllegalStateException("هسته sing-box آماده نشد.")
                         VpnStateStore.appendLog("[OK] هسته sing-box آماده شد.")
                     }
                     "mihomo" -> {
@@ -183,11 +187,11 @@ class ZirgozarVpnService : VpnService() {
 
                 var xrayReady = false
                 for (i in 1..40) {
-                    if (stopping || !xProc.isAlive) break
+                    if (stopping.get() || !xProc.isAlive) break
                     if (isLocalPortOpen(XRAY_SOCKS_PORT)) { xrayReady = true; break }
                     Thread.sleep(250)
                 }
-                if (!xrayReady || stopping) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
+                if (!xrayReady || stopping.get()) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
 
                 // 3. Build Android TUN Interface (IPv4 + IPv6 Leak Protection + Per-App Split Tunneling)
                 val builder = Builder()
@@ -250,11 +254,12 @@ class ZirgozarVpnService : VpnService() {
 
                 val started = TProxyService.TProxyStartService(tproxyCfg.absolutePath, pfd.fd)
                 if (!started) throw IllegalStateException("خطا در راه‌اندازی پل ترافیک tun2socks.")
-                tproxyStarted = true
+                tproxyStarted.set(true)
 
                 if (cfg.allowLan) {
                     val lanIp = findLocalLanIp() ?: "192.168.43.1"
-                    VpnStateStore.lanProxyInfo = "HTTP: $lanIp:$XRAY_HTTP_PORT  |  SOCKS5: $lanIp:$XRAY_SOCKS_PORT"
+                    val authTag = if (cfg.lanUser.isNotBlank() && cfg.lanPass.isNotBlank()) " [Auth]" else ""
+                    VpnStateStore.lanProxyInfo = "HTTP: $lanIp:$XRAY_HTTP_PORT | SOCKS5: $lanIp:${XRAY_HTTP_PORT + 1}$authTag"
                     VpnStateStore.appendLog("[LAN] اشتراک‌گذاری هات‌اسپات فعال شد -> ${VpnStateStore.lanProxyInfo}")
                 }
 
@@ -277,7 +282,7 @@ class ZirgozarVpnService : VpnService() {
                 var secCounter = 0
                 var failStreak = 0
 
-                while (!stopping && xProc.isAlive && (backendProcess == null || backendProcess!!.isAlive)) {
+                while (!stopping.get() && xProc.isAlive && (backendProcess == null || backendProcess!!.isAlive)) {
                     try {
                         val stats = TProxyService.TProxyGetStats()
                         if (stats != null && stats.size >= 4) {
@@ -317,20 +322,20 @@ class ZirgozarVpnService : VpnService() {
                     Thread.sleep(1000)
                 }
 
-                if (!stopping && !triggerFailover) {
+                if (!stopping.get() && !triggerFailover) {
                     VpnStateStore.status = "ERROR"
                     VpnStateStore.statusMessage = "اتصال هسته متوقف شد."
                     VpnStateStore.appendLog("[Error] یکی از هسته‌های فعال متوقف شد.")
                 }
             } catch (t: Throwable) {
-                if (!stopping) {
+                if (!stopping.get()) {
                     VpnStateStore.status = "ERROR"
                     VpnStateStore.statusMessage = t.message ?: "خطا در برقراری اتصال"
                     VpnStateStore.appendLog("[Error] ${t.message}")
                 }
             } finally {
                 cleanupResources(keepStatus = triggerFailover)
-                if (triggerFailover && !stopping) {
+                if (triggerFailover && !stopping.get()) {
                     val retry = Intent(this, ZirgozarVpnService::class.java).apply { action = ACTION_RECONNECT }
                     startService(retry)
                 } else {
@@ -378,18 +383,34 @@ class ZirgozarVpnService : VpnService() {
         } catch (_: Throwable) { false }
     }
 
-    private fun cleanupResources(keepStatus: Boolean = false) {
-        VpnStateStore.connectedAtMs = 0L
-        VpnStateStore.rxSpeedBps = 0L
-        VpnStateStore.txSpeedBps = 0L
-        VpnStateStore.lanProxyInfo = ""
-        if (tproxyStarted) {
-            try { TProxyService.TProxyStopService() } catch (_: Throwable) {}
-            tproxyStarted = false
+    private fun terminateSafely(proc: Process?) {
+        if (proc == null) return
+        try {
+            proc.destroy()
+            if (!proc.waitFor(1200, TimeUnit.MILLISECONDS)) {
+                proc.destroyForcibly()
+            }
+        } catch (_: Throwable) {
+            try { proc.destroyForcibly() } catch (_: Throwable) {}
         }
-        try { vpnInterface?.close(); vpnInterface = null } catch (_: Throwable) {}
-        try { xrayProcess?.destroy(); xrayProcess = null } catch (_: Throwable) {}
-        try { backendProcess?.destroy(); backendProcess = null } catch (_: Throwable) {}
+    }
+
+    private fun cleanupResources(keepStatus: Boolean = false) {
+        lifecycleLock.lock()
+        try {
+            VpnStateStore.connectedAtMs = 0L
+            VpnStateStore.rxSpeedBps = 0L
+            VpnStateStore.txSpeedBps = 0L
+            VpnStateStore.lanProxyInfo = ""
+            if (tproxyStarted.getAndSet(false)) {
+                try { TProxyService.TProxyStopService() } catch (_: Throwable) {}
+            }
+            try { vpnInterface?.close(); vpnInterface = null } catch (_: Throwable) {}
+            terminateSafely(xrayProcess); xrayProcess = null
+            terminateSafely(backendProcess); backendProcess = null
+        } finally {
+            lifecycleLock.unlock()
+        }
         if (!keepStatus && VpnStateStore.status != "ERROR") {
             VpnStateStore.status = "DISCONNECTED"
             VpnStateStore.statusMessage = "آماده اتصال به شبکه آزاد"
@@ -401,14 +422,14 @@ class ZirgozarVpnService : VpnService() {
     }
 
     private fun stopVpn() {
-        stopping = true
+        stopping.set(true)
         VpnStateStore.appendLog("[Zirgozar] در حال قطع اتصال...")
         cleanupResources(keepStatus = false)
         stopSelf()
     }
 
     override fun onDestroy() {
-        stopping = true
+        stopping.set(true)
         cleanupResources(keepStatus = false)
         super.onDestroy()
     }

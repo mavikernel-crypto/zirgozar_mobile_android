@@ -109,7 +109,7 @@ object EndpointScanner {
                     scanLogs.add("[Error] ${t.message}")
                 }
             } finally {
-                try { scanProcess?.destroy(); scanProcess = null } catch (_: Throwable) {}
+                try { scanProcess?.let { p -> p.destroy(); if (!p.waitFor(800, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly() }; scanProcess = null } catch (_: Throwable) {}
             }
         }.apply { start() }
     }
@@ -137,7 +137,7 @@ object EndpointScanner {
 
     fun cancelScan() {
         cancelled = true
-        try { scanProcess?.destroy(); scanProcess = null } catch (_: Throwable) {}
+        try { scanProcess?.let { p -> p.destroy(); if (!p.waitFor(800, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly() }; scanProcess = null } catch (_: Throwable) {}
         if (state == "running") {
             state = "cancelled"
             message = "اسکن لغو شد."

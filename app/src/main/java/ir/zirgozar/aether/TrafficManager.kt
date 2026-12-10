@@ -218,15 +218,36 @@ object TrafficManager {
         val hasFullGeoSite = geositeFile.exists() && geositeFile.length() >= FULL_GEOSITE_MIN_BYTES
         val traffic = load(context)
 
-        val listenAddr = if (appCfg.allowLan) "0.0.0.0" else "127.0.0.1"
-
         val root = JSONObject()
         root.put("log", JSONObject().put("loglevel", "warning"))
 
+        // Real Split-DNS: Iranian domains resolve cleanly via direct DNS, foreign domains resolve safely
+        val dnsServers = JSONArray()
+        if (traffic.routeIr) {
+            val irDnsDoms = mutableListOf("regexp:.*\\.ir$")
+            if (hasGeoSite) irDnsDoms.add(0, "geosite:ir")
+            dnsServers.put(JSONObject().apply {
+                put("address", "1.1.1.1")
+                put("domains", JSONArray(irDnsDoms))
+                put("skipFallback", true)
+            })
+        }
+        dnsServers.put("8.8.8.8")
+        root.put("dns", JSONObject().apply {
+            put("servers", dnsServers)
+            put("queryStrategy", "UseIPv4")
+        })
+
+        val hasLanAuth = appCfg.allowLan && appCfg.lanUser.isNotBlank() && appCfg.lanPass.isNotBlank()
+        val authAccounts = if (hasLanAuth) {
+            JSONArray().put(JSONObject().put("user", appCfg.lanUser).put("pass", appCfg.lanPass))
+        } else null
+
         val inbounds = JSONArray().apply {
+            // Localhost SOCKS5 for Android TUN (always noauth on 127.0.0.1)
             put(JSONObject().apply {
                 put("tag", "socks-in")
-                put("listen", listenAddr)
+                put("listen", "127.0.0.1")
                 put("port", xraySocksPort)
                 put("protocol", "socks")
                 put("settings", JSONObject().apply {
@@ -241,10 +262,29 @@ object TrafficManager {
             })
             if (appCfg.allowLan) {
                 put(JSONObject().apply {
-                    put("tag", "http-in")
+                    put("tag", "lan-http-in")
                     put("listen", "0.0.0.0")
                     put("port", xrayHttpPort)
                     put("protocol", "http")
+                    if (authAccounts != null) {
+                        put("settings", JSONObject().put("accounts", authAccounts))
+                    }
+                    put("sniffing", JSONObject().apply {
+                        put("enabled", true)
+                        put("destOverride", JSONArray(listOf("http", "tls", "quic")))
+                        put("routeOnly", true)
+                    })
+                })
+                put(JSONObject().apply {
+                    put("tag", "lan-socks-in")
+                    put("listen", "0.0.0.0")
+                    put("port", xrayHttpPort + 1)
+                    put("protocol", "socks")
+                    put("settings", JSONObject().apply {
+                        put("auth", if (authAccounts != null) "password" else "noauth")
+                        if (authAccounts != null) put("accounts", authAccounts)
+                        put("udp", true)
+                    })
                     put("sniffing", JSONObject().apply {
                         put("enabled", true)
                         put("destOverride", JSONArray(listOf("http", "tls", "quic")))

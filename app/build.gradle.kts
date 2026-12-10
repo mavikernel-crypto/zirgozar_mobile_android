@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 800
+val vName = (project.findProperty("versionNameOverride") as String?) ?: "8.0.0"
+
 android {
     namespace = "ir.zirgozar.aether"
     compileSdk = 34
@@ -11,17 +14,30 @@ android {
         applicationId = "ir.zirgozar.aether"
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
-        versionName = "7.0.0"
+        versionCode = vCode
+        versionName = vName
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val ks = file("release.jks")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = System.getenv("ZIRGOZAR_STORE_PASS") ?: "zirgozar1234"
+                keyAlias = System.getenv("ZIRGOZAR_KEY_ALIAS") ?: "zirgozar"
+                keyPassword = System.getenv("ZIRGOZAR_KEY_PASS") ?: "zirgozar1234"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             isMinifyEnabled = false

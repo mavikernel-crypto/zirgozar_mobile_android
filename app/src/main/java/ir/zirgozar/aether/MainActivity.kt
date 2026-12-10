@@ -59,10 +59,33 @@ class MainActivity : AppCompatActivity() {
             try {
                 val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 if (content.isNotBlank()) {
-                    handleImportedText(content, "فایل انتخاب‌شده")
+                    if (content.trimStart().startsWith("{") && content.contains("\"ZirgozarMobile\"")) {
+                        val (ok, msg) = BackupManager.importAllJson(applicationContext, content)
+                        emitJsEvent("config_updated", JSONObject().put("message", msg))
+                        if (ok) emitJsEvent("subs_updated", JSONObject().put("ok", true).put("message", ""))
+                    } else if (content.contains("<ca>") && content.contains("remote ")) {
+                        emitJsEvent("toast", JSONObject().put("message", "فایل .ovpn شناسایی شد. هسته‌های فعلی (Aether/Xray/sing-box/Mihomo) از پروتکل‌های مدرن و WireGuard (.conf) پشتیبانی می‌کنند."))
+                    } else {
+                        handleImportedText(content, "فایل انتخاب‌شده")
+                    }
                 }
             } catch (t: Throwable) {
                 emitJsEvent("toast", JSONObject().put("message", "خطا در خواندن فایل: ${t.message}"))
+            }
+        }
+    }
+
+    private val backupExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        bgExecutor.execute {
+            try {
+                val json = BackupManager.exportAllJson(applicationContext)
+                contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+                emitJsEvent("toast", JSONObject().put("message", "بکاپ کامل تنظیمات با موفقیت ذخیره شد!"))
+            } catch (t: Throwable) {
+                emitJsEvent("toast", JSONObject().put("message", "خطا در ذخیره بکاپ: ${t.message}"))
             }
         }
     }
@@ -389,6 +412,32 @@ class MainActivity : AppCompatActivity() {
             bgExecutor.execute {
                 val (ok, msg) = CoreManager.updateCoreFromGithub(applicationContext, coreId)
                 emitJsEvent("core_updated", JSONObject().put("coreId", coreId).put("ok", ok).put("message", msg))
+            }
+        }
+
+        @JavascriptInterface
+        fun getAppVersion(): String = AppUpdater.getCurrentVersionName(this@MainActivity)
+
+        @JavascriptInterface
+        fun checkAppUpdateAsync() {
+            bgExecutor.execute {
+                val res = AppUpdater.checkLatestRelease(applicationContext)
+                emitJsEvent("app_update_checked", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun installAppUpdateAsync(apkUrl: String) {
+            bgExecutor.execute {
+                val (ok, msg) = AppUpdater.downloadAndInstallApk(applicationContext, apkUrl)
+                emitJsEvent("app_update_install", JSONObject().put("ok", ok).put("message", msg))
+            }
+        }
+
+        @JavascriptInterface
+        fun exportBackup() {
+            runOnUiThread {
+                backupExportLauncher.launch("zirgozar-mobile-backup.json")
             }
         }
 

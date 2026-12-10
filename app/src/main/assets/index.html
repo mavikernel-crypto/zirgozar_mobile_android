@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v7.0 Ultimate</title>
+<title>زیرگذر موبایل — v8.0 Pro</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -238,7 +238,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v7.0 Ultimate • 4-Core Engine</span>
+        <span>v8.0 Pro • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -451,8 +451,12 @@ pre.log-box {
     <div class="card">
       <h2 class="section-title">امکانات حرفه‌ای شبکه</h2>
       <div class="switch-row">
-        <div class="switch-info"><span>📡 اشتراک‌گذاری روی هات‌اسپات (LAN Proxy)</span><small>باز کردن پروکسی HTTP/SOCKS برای لپ‌تاپ، کنسول و تلویزیون</small></div>
-        <label class="switch"><input id="allowLan" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
+        <div class="switch-info"><span>📡 اشتراک‌گذاری روی هات‌اسپات (LAN Proxy)</span><small>باز کردن پروکسی HTTP (10809) و SOCKS5 (10810) با رمز اختیاری</small></div>
+        <label class="switch"><input id="allowLan" type="checkbox" onchange="onLanToggle()"><span class="slider"></span></label>
+      </div>
+      <div id="lanAuthBox" class="grid-2" style="display:none;margin-bottom:8px;">
+        <div class="field" style="margin:0;"><label>نام کاربری LAN (اختیاری)</label><input id="lanUser" type="text" class="ltr" placeholder="مثلاً: admin" onchange="saveForm()"></div>
+        <div class="field" style="margin:0;"><label>رمز عبور LAN (اختیاری)</label><input id="lanPass" type="text" class="ltr" placeholder="امنیت روی Wi-Fi عمومی" onchange="saveForm()"></div>
       </div>
       <div class="switch-row">
         <div class="switch-info"><span>🔄 سوئیچ هوشمند خودکار (Auto-Failover)</span><small>پایش سلامت تونل و تعویض خودکار مسیر هنگام اختلال</small></div>
@@ -624,13 +628,40 @@ pre.log-box {
     </div>
   </div>
 
-  <!-- ==================== TAB 4: CORES & UPDATER ==================== -->
+  <!-- ==================== TAB 4: CORES, SELF-UPDATER & BACKUP ==================== -->
   <div id="tab-cores" class="tab-page">
     <div class="card">
-      <h2 class="section-title">مدیریت و به‌روزرسانی ۴ هسته زیرگذر</h2>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 12px 0;line-height:1.7;">
-        هسته‌های Aether، Xray-core، sing-box و Mihomo به صورت کامل در برنامه قرار دارند و می‌توانید آخرین نسخه هر کدام را از گیت‌هاب بررسی و آپدیت کنید.
+      <div class="section-title">
+        <span>🚀 آپدیت خودکار برنامه و تمام هسته‌ها</span>
+        <span class="ver-pill" id="appVerBadge">v8.0</span>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px 0;line-height:1.65;">
+        گیت‌هاب هر هفته جدیدترین نسخه‌های Aether، Xray، sing-box و Mihomo را در مخزن شما Release می‌کند. از اینجا با یک کلیک مستقیم روی گوشی نصب کنید.
       </p>
+      <div class="field">
+        <label>مخزن گیت‌هاب شما (برای دریافت Release)</label>
+        <input id="githubRepo" type="text" class="ltr" value="aminjamalibme-pixel/zirgozar-mobile" onchange="saveForm()">
+      </div>
+      <div id="appUpdateBox" style="font-size:12px;color:var(--cyan);margin-bottom:9px;"></div>
+      <div class="btn-row">
+        <button id="checkAppUpdBtn" class="btn btn-primary" onclick="checkAppUpdate()">🔍 بررسی نسخه جدید</button>
+        <button id="installAppUpdBtn" class="btn btn-ok" style="display:none;" onclick="installAppUpdate()">⬇️ دانلود و نصب آپدیت</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title">💾 بکاپ و بازیابی کل تنظیمات</h2>
+      <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px 0;">
+        ذخیره و بازیابی یک‌جای تنظیمات Aether، اشتراک‌ها، قوانین ترافیک و لیست برنامه‌های اسپلیت تونلینگ در فایل JSON.
+      </p>
+      <div class="btn-row">
+        <button class="btn btn-ok" onclick="exportBackup()">📤 خروجی بکاپ (JSON)</button>
+        <button class="btn btn-primary" onclick="openFileImporter()">📥 بازیابی از فایل</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title">وضعیت ۴ هسته همراه برنامه</h2>
       <div id="coresList">در حال بارگذاری لیست هسته‌ها...</div>
     </div>
   </div>
@@ -679,6 +710,7 @@ let trafficState = null;
 let currentEngine = 'aether';
 let subState = { sources: [], nodes: [], activeLink: '' };
 let allInstalledApps = [];
+let pendingApkUrl = '';
 
 /* FIX BUG #2: Strict HTML escaping to prevent broken UI or XSS from special chars in server/app names */
 function esc(str) {
@@ -736,6 +768,23 @@ window.__onAndroidEvent = function(event, data) {
     if (btn) { btn.disabled = false; btn.textContent = '⬇️ دانلود و به‌روزرسانی GeoIP و Geosite'; }
     if (data && data.message) showToast(data.message);
     refreshGeoStatus();
+  } else if (event === 'app_update_checked') {
+    const btn = document.getElementById('checkAppUpdBtn');
+    const inst = document.getElementById('installAppUpdBtn');
+    const box = document.getElementById('appUpdateBox');
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 بررسی نسخه جدید'; }
+    if (box) box.textContent = data.message || '';
+    if (data.hasUpdate && data.apkUrl) {
+      pendingApkUrl = data.apkUrl;
+      if (inst) inst.style.display = 'inline-block';
+    } else {
+      if (inst) inst.style.display = 'none';
+    }
+    if (data.message) showToast(data.message);
+  } else if (event === 'app_update_install') {
+    const inst = document.getElementById('installAppUpdBtn');
+    if (inst) { inst.disabled = false; inst.textContent = '⬇️ دانلود و نصب آپدیت'; }
+    if (data.message) showToast(data.message);
   } else if (event === 'core_updated') {
     if (data && data.message) showToast(data.message);
     loadCores();
@@ -755,7 +804,7 @@ function switchTab(name) {
   });
   if (name === 'subs') loadSubs();
   else if (name === 'traffic') { loadTraffic(); refreshGeoStatus(); loadInstalledApps(); }
-  else if (name === 'cores') loadCores();
+  else if (name === 'cores') { loadCores(); if (window.ZirgozarAndroid) document.getElementById('appVerBadge').textContent = 'v' + ZirgozarAndroid.getAppVersion(); }
 }
 
 function showToast(msg) {
@@ -828,6 +877,9 @@ function getFormPayload() {
     innerPeer: '',
     sni: document.getElementById('sni').value.trim() || 'openai.com',
     allowLan: document.getElementById('allowLan').checked,
+    lanUser: document.getElementById('lanUser').value.trim(),
+    lanPass: document.getElementById('lanPass').value.trim(),
+    githubRepo: document.getElementById('githubRepo').value.trim() || 'aminjamalibme-pixel/zirgozar-mobile',
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
     autoUpdate24h: document.getElementById('autoUpdate24h').checked
@@ -850,6 +902,10 @@ function applyConfigToUi(cfg) {
   document.getElementById('quickReconnect').checked = cfg.quickReconnect !== false;
   document.getElementById('peer').value = cfg.peer || '';
   document.getElementById('allowLan').checked = !!cfg.allowLan;
+  document.getElementById('lanUser').value = cfg.lanUser || '';
+  document.getElementById('lanPass').value = cfg.lanPass || '';
+  document.getElementById('githubRepo').value = cfg.githubRepo || 'aminjamalibme-pixel/zirgozar-mobile';
+  document.getElementById('lanAuthBox').style.display = cfg.allowLan ? 'grid' : 'none';
   document.getElementById('autoFailover').checked = cfg.autoFailover !== false;
   document.getElementById('ipv6Protect').checked = cfg.ipv6Protect !== false;
   document.getElementById('autoUpdate24h').checked = cfg.autoUpdate24h !== false;
@@ -903,6 +959,26 @@ function importLink() {
 
 function openQrScanner() { if (window.ZirgozarAndroid) ZirgozarAndroid.openQrScanner(); }
 function openFileImporter() { if (window.ZirgozarAndroid) ZirgozarAndroid.openFileImporter(); }
+function onLanToggle() {
+  document.getElementById('lanAuthBox').style.display = document.getElementById('allowLan').checked ? 'grid' : 'none';
+  saveForm(true);
+}
+function checkAppUpdate() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const btn = document.getElementById('checkAppUpdBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ در حال بررسی گیت‌هاب...';
+  ZirgozarAndroid.checkAppUpdateAsync();
+}
+function installAppUpdate() {
+  if (!window.ZirgozarAndroid || !pendingApkUrl) return;
+  const inst = document.getElementById('installAppUpdBtn');
+  inst.disabled = true;
+  inst.textContent = '⏳ در حال دانلود APK...';
+  ZirgozarAndroid.installAppUpdateAsync(pendingApkUrl);
+}
+function exportBackup() { if (window.ZirgozarAndroid) ZirgozarAndroid.exportBackup(); }
 
 function showQrModal() {
   const link = document.getElementById('linkInput').value.trim();
