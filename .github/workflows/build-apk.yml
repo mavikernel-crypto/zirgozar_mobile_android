@@ -1,9 +1,14 @@
-name: Build Zirgozar Mobile v7 Ultimate APK
+name: Build & Release Zirgozar Mobile v8 Pro
 
 on:
   push:
     branches: [ main, master ]
+  schedule:
+    - cron: '0 3 * * 1'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -22,7 +27,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Download Cores (Aether, Xray, sing-box, Mihomo, tun2socks AAR) & Iran Geo Rules
+      - name: Download Latest Cores (Aether, Xray, sing-box, Mihomo, tun2socks AAR) & Iran Geo Rules
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -91,20 +96,56 @@ jobs:
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geoip-lite.dat" -o app/src/main/assets/geo/geoip.dat || true
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geosite-lite.dat" -o app/src/main/assets/geo/geosite.dat || true
 
+      - name: Prepare Release Signing Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
+            echo "ZIRGOZAR_STORE_PASS=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+            echo "ZIRGOZAR_KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+            echo "ZIRGOZAR_KEY_PASS=$KEY_PASSWORD" >> $GITHUB_ENV
+          else
+            echo "No KEYSTORE_BASE64 secret found; generating release signing key..."
+            keytool -genkeypair -v -keystore app/release.jks -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias zirgozar -storepass zirgozar1234 -keypass zirgozar1234 \
+              -dname "CN=Zirgozar Mobile, OU=Network, O=Zirgozar, L=Tehran, C=IR"
+            echo "ZIRGOZAR_STORE_PASS=zirgozar1234" >> $GITHUB_ENV
+            echo "ZIRGOZAR_KEY_ALIAS=zirgozar" >> $GITHUB_ENV
+            echo "ZIRGOZAR_KEY_PASS=zirgozar1234" >> $GITHUB_ENV
+          fi
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Rename APK
+      - name: Build Signed Release APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Zirgozar-Mobile-v7-Ultimate.apk
+          BUILD_NUM=${{ github.run_number }}
+          echo "RELEASE_TAG=v8.0.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((800 + BUILD_NUM)) -PversionNameOverride="8.0.${BUILD_NUM}"
+
+      - name: Rename Release APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Zirgozar-Mobile-Release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v7-Ultimate-APK
-          path: Zirgozar-Mobile-v7-Ultimate.apk
+          name: Zirgozar-Mobile-v8-Pro-APK
+          path: Zirgozar-Mobile-Release.apk
+
+      - name: Publish GitHub Release (for In-App Self-Updater)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
+          body: "Automated Release build with latest Aether, Xray-core, sing-box, Mihomo & Iran Geo rules."
+          files: Zirgozar-Mobile-Release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
