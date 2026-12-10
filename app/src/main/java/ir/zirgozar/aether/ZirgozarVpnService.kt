@@ -93,8 +93,13 @@ class ZirgozarVpnService : VpnService() {
                 val stateDir = File(filesDir, "aether_state").apply { mkdirs() }
                 val geoDir = TrafficManager.getGeoDir(this)
 
-                val xrayBin = CoreManager.resolveBinary(this, "xray")
+                val wantPatterniha = cfg.activeEngine == "patterniha" ||
+                    (cfg.activeEngine == "xray" && (cfg.customNodeLink.contains("fm=", true) || cfg.customNodeLink.contains("security=none", true)))
+                val xrayCoreId = if (wantPatterniha && CoreManager.resolveBinary(this, "xray_patterniha") != null) "xray_patterniha" else "xray"
+                val xrayBin = CoreManager.resolveBinary(this, xrayCoreId)
+                    ?: CoreManager.resolveBinary(this, "xray")
                     ?: throw IllegalStateException("هسته مرکزی Xray در برنامه یافت نشد.")
+                val goMemEnv = mapOf("GOMEMLIMIT" to "38MiB", "GOGC" to "30")
 
                 // 1. Launch backend core (Aether / sing-box / Mihomo)
                 when (cfg.activeEngine) {
@@ -129,7 +134,8 @@ class ZirgozarVpnService : VpnService() {
                         val proc = EndpointScanner.startBinaryWithFallback(
                             this, "singbox",
                             listOf(sbBin.absolutePath, "run", "-c", sbCfgFile.absolutePath),
-                            cacheDir
+                            cacheDir,
+                            extraEnv = goMemEnv
                         )
                         backendProcess = proc
                         pipeLogs(proc, "sing-box")
@@ -155,7 +161,8 @@ class ZirgozarVpnService : VpnService() {
                         val proc = EndpointScanner.startBinaryWithFallback(
                             this, "mihomo",
                             listOf(mihomoBin.absolutePath, "-d", mihomoDir.absolutePath, "-f", cfgFile.absolutePath),
-                            mihomoDir
+                            mihomoDir,
+                            extraEnv = goMemEnv
                         )
                         backendProcess = proc
                         pipeLogs(proc, "Mihomo")
@@ -177,10 +184,10 @@ class ZirgozarVpnService : VpnService() {
                 VpnStateStore.appendLog("[Xray] راه‌اندازی موتور مسیریابی و تفکیک ترافیک ایران...")
                 val xProc = EndpointScanner.startBinaryWithFallback(
                     context = this,
-                    coreId = "xray",
+                    coreId = xrayCoreId,
                     cmd = listOf(xrayBin.absolutePath, "run", "-c", xrayConfigFile.absolutePath),
                     workDir = cacheDir,
-                    extraEnv = mapOf("XRAY_LOCATION_ASSET" to geoDir.absolutePath)
+                    extraEnv = goMemEnv + mapOf("XRAY_LOCATION_ASSET" to geoDir.absolutePath)
                 )
                 xrayProcess = xProc
                 pipeLogs(xProc, "Xray")
@@ -265,6 +272,7 @@ class ZirgozarVpnService : VpnService() {
 
                 val engineLabel = when (cfg.activeEngine) {
                     "xray" -> cfg.selectedNodeLabel.ifBlank { "Xray-core" }
+                    "patterniha" -> cfg.selectedNodeLabel.ifBlank { "Xray Patterniha" }
                     "singbox" -> cfg.selectedNodeLabel.ifBlank { "sing-box" }
                     "mihomo" -> "Mihomo"
                     else -> "Aether (${cfg.sni})"
@@ -308,7 +316,7 @@ class ZirgozarVpnService : VpnService() {
                             VpnStateStore.appendLog("[Watchdog] هشدار اختلال اتصال ($failStreak/3)...")
                             if (failStreak >= 3) {
                                 VpnStateStore.appendLog("[Watchdog] قطع شدن مسیر تایید شد؛ در حال سوئیچ هوشمند خودکار...")
-                                if (cfg.activeEngine == "xray" || cfg.activeEngine == "singbox") {
+                                if (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha" || cfg.activeEngine == "singbox") {
                                     val next = SubscriptionManager.selectNextFailoverNode(this, cfg.customNodeLink)
                                     if (next != null) {
                                         VpnStateStore.appendLog("[Watchdog] سوئیچ به سرور جایگزین: ${next.name}")
@@ -408,6 +416,7 @@ class ZirgozarVpnService : VpnService() {
             try { vpnInterface?.close(); vpnInterface = null } catch (_: Throwable) {}
             terminateSafely(xrayProcess); xrayProcess = null
             terminateSafely(backendProcess); backendProcess = null
+            listOf("xray-routing.json", "singbox-backend.json", "tproxy.yml").forEach { f -> try { File(cacheDir, f).delete() } catch (_: Throwable) {} }
         } finally {
             lifecycleLock.unlock()
         }

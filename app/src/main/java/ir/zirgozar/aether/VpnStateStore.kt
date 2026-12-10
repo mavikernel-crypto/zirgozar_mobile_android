@@ -1,6 +1,7 @@
 package ir.zirgozar.aether
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 
 object VpnStateStore {
     @Volatile var status: String = "DISCONNECTED"
@@ -14,18 +15,23 @@ object VpnStateStore {
     @Volatile var lanProxyInfo: String = ""
 
     private val logs = CopyOnWriteArrayList<String>()
+    private val logSeq = AtomicLong(0L)
 
     fun appendLog(line: String) {
         if (line.isBlank()) return
         logs.add(line)
-        while (logs.size > 350) {
+        while (logs.size > 220) {
             logs.removeAt(0)
         }
+        logSeq.incrementAndGet()
     }
 
     fun clearLogs() {
         logs.clear()
+        logSeq.incrementAndGet()
     }
+
+    fun getLogVersion(): Long = logSeq.get()
 
     fun getLogsText(): String = logs.joinToString("\n")
 }

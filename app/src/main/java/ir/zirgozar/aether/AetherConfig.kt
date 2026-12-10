@@ -29,7 +29,9 @@ data class AetherConfig(
     val autoFailover: Boolean = true,
     val ipv6Protect: Boolean = true,
     val autoUpdate24h: Boolean = true,
-    val githubRepo: String = "aminjamalibme-pixel/zirgozar-mobile"
+    val githubRepo: String = "aminjamalibme-pixel/zirgozar-mobile",
+    val perfProfile: String = "low",
+    val privacyShield: Boolean = false
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -57,6 +59,8 @@ data class AetherConfig(
             put("ipv6Protect", ipv6Protect)
             put("autoUpdate24h", autoUpdate24h)
             put("githubRepo", githubRepo)
+            put("perfProfile", perfProfile)
+            put("privacyShield", privacyShield)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -87,7 +91,8 @@ data class AetherConfig(
             "--wg-config", File(stateDir, "aether-wg.toml").absolutePath,
             "--bind", "127.0.0.1:$socksPort",
             "--scan", scan,
-            "--ip", ip
+            "--ip", ip,
+            "--perf", if (perfProfile in listOf("low", "medium", "high")) perfProfile else "low"
         )
         when (protocol) {
             "wg", "masque", "mim" -> { cmd.add("--protocol"); cmd.add(protocol) }
@@ -164,7 +169,9 @@ data class AetherConfig(
                 autoFailover = sp.getBoolean("autoFailover", true),
                 ipv6Protect = sp.getBoolean("ipv6Protect", true),
                 autoUpdate24h = sp.getBoolean("autoUpdate24h", true),
-                githubRepo = sp.getString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile") ?: "aminjamalibme-pixel/zirgozar-mobile"
+                githubRepo = sp.getString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile") ?: "aminjamalibme-pixel/zirgozar-mobile",
+                perfProfile = sp.getString("perfProfile", "low") ?: "low",
+                privacyShield = sp.getBoolean("privacyShield", false)
             )
         }
 
@@ -194,6 +201,8 @@ data class AetherConfig(
                 .putBoolean("ipv6Protect", cfg.ipv6Protect)
                 .putBoolean("autoUpdate24h", cfg.autoUpdate24h)
                 .putString("githubRepo", cfg.githubRepo)
+                .putString("perfProfile", cfg.perfProfile)
+                .putBoolean("privacyShield", cfg.privacyShield)
                 .apply()
         }
 
@@ -223,7 +232,9 @@ data class AetherConfig(
                 autoFailover = j.optBoolean("autoFailover", true),
                 ipv6Protect = j.optBoolean("ipv6Protect", true),
                 autoUpdate24h = j.optBoolean("autoUpdate24h", true),
-                githubRepo = j.optString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile").trim().ifEmpty { "aminjamalibme-pixel/zirgozar-mobile" }
+                githubRepo = j.optString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile").trim().ifEmpty { "aminjamalibme-pixel/zirgozar-mobile" },
+                perfProfile = j.optString("perfProfile", "low"),
+                privacyShield = j.optBoolean("privacyShield", false)
             )
         }
 

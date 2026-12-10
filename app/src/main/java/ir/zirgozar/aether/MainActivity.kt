@@ -12,7 +12,11 @@ import android.os.SystemClock
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.view.WindowManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -102,6 +106,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        applyPrivacyShield(AetherConfig.load(this).privacyShield)
+        SubscriptionManager.ensureDefaultFreeSubs(this)
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         webView = WebView(this)
         webView.setBackgroundColor(0xFF070B14.toInt())
         setContentView(webView)
@@ -109,12 +120,18 @@ class MainActivity : AppCompatActivity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            allowFileAccess = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
         }
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+        }
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(ZirgozarBridge(), "ZirgozarAndroid")
-        webView.loadUrl("file:///android_asset/index.html")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
         // Background 24h auto-update for subscriptions & Geo rules
         val cfg = AetherConfig.load(this)
@@ -182,6 +199,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyPrivacyShield(enabled: Boolean) {
+        runOnUiThread {
+            if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        webView.onPause()
+        webView.pauseTimers()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.resumeTimers()
+        webView.onResume()
+    }
+
     private fun launchVpnService() {
         val intent = Intent(this, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_START }
         ContextCompat.startForegroundService(this, intent)
@@ -195,7 +231,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun saveConfig(jsonStr: String): Boolean {
             return try {
-                AetherConfig.save(this@MainActivity, AetherConfig.fromJson(jsonStr))
+                val parsed = AetherConfig.fromJson(jsonStr)
+                AetherConfig.save(this@MainActivity, parsed)
+                applyPrivacyShield(parsed.privacyShield)
                 true
             } catch (_: Throwable) { false }
         }
@@ -441,6 +479,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        @JavascriptInterface
+        fun fetchPatternihaFreeAsync() {
+            bgExecutor.execute {
+                SubscriptionManager.ensureDefaultFreeSubs(applicationContext)
+                val (ok, msg) = SubscriptionManager.refreshSubscription(applicationContext, SubscriptionManager.PATTERNIHA_SUB_ID)
+                if (ok) {
+                    val best = SubscriptionManager.selectFastestNode(applicationContext)
+                    emitJsEvent("patterniha_ready", JSONObject().apply {
+                        put("ok", true)
+                        put("message", if (best != null) "اکانت رایگان پترنیها آماده شد: ${best.name} (${best.pingMs} ms)" else msg)
+                    })
+                } else {
+                    emitJsEvent("patterniha_ready", JSONObject().put("ok", false).put("message", msg))
+                }
+            }
+        }
+
         // --- Connection ---
         @JavascriptInterface
         fun toggleConnection() {
@@ -468,10 +523,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getStatus(): String {
+        fun getStatus(lastLogVer: Long): String {
             val uptimeSec = if (VpnStateStore.connectedAtMs > 0L) {
                 ((System.currentTimeMillis() - VpnStateStore.connectedAtMs) / 1000L).coerceAtLeast(0L)
             } else 0L
+            val curLogVer = VpnStateStore.getLogVersion()
             return JSONObject().apply {
                 put("status", VpnStateStore.status)
                 put("message", VpnStateStore.statusMessage)
@@ -482,7 +538,10 @@ class MainActivity : AppCompatActivity() {
                 put("uptimeSec", uptimeSec)
                 put("lastPingMs", VpnStateStore.lastPingMs)
                 put("lanProxyInfo", VpnStateStore.lanProxyInfo)
-                put("logs", VpnStateStore.getLogsText())
+                put("logVer", curLogVer)
+                if (curLogVer != lastLogVer) {
+                    put("logs", VpnStateStore.getLogsText())
+                }
             }.toString()
         }
     }

@@ -27,6 +27,7 @@ object CoreManager {
     val CORES = listOf(
         CoreSpec("aether", "Aether Core", "CluvexStudio/Aether", "libaether.so", "هسته تونل آزاد WARP / MASQUE / WireGuard / Gool"),
         CoreSpec("xray", "Xray-core", "XTLS/Xray-core", "libxray.so", "موتور مرکزی مسیریابی، تفکیک ایران و VLESS/VMess/Trojan"),
+        CoreSpec("xray_patterniha", "Xray Patterniha", "patterniha/Xray-core", "libxray_patterniha.so", "هسته اختصاصی پترنیها (FinalMask / اکانت‌های رایگان)"),
         CoreSpec("singbox", "sing-box", "SagerNet/sing-box", "libsingbox.so", "هسته پیشرفته Hysteria2 / TUIC / WireGuard (.conf)"),
         CoreSpec("mihomo", "Mihomo (Clash Meta)", "MetaCubeX/mihomo", "libmihomo.so", "هسته کلش متا و فایل‌های YAML")
     )
@@ -47,7 +48,7 @@ object CoreManager {
     private fun canExecuteBinary(bin: File, coreId: String): Boolean {
         return try {
             bin.setExecutable(true, false)
-            val arg = if (coreId == "xray" || coreId == "singbox") "version" else "-v"
+            val arg = if (coreId == "xray" || coreId == "xray_patterniha" || coreId == "singbox") "version" else "-v"
             val p = ProcessBuilder(bin.absolutePath, arg).redirectErrorStream(true).start()
             p.inputStream.close()
             p.waitFor()
@@ -64,7 +65,7 @@ object CoreManager {
 
         val bin = resolveBinary(context, coreId) ?: return "نصب نشده"
         return try {
-            val arg = if (coreId == "xray" || coreId == "singbox") "version" else "-v"
+            val arg = if (coreId == "xray" || coreId == "xray_patterniha" || coreId == "singbox") "version" else "-v"
             val proc = ProcessBuilder(bin.absolutePath, arg).redirectErrorStream(true).start()
             val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readLine() ?: "" }
             proc.waitFor()
@@ -112,6 +113,10 @@ object CoreManager {
                     "https://github.com/XTLS/Xray-core/releases/download/$latestTag/Xray-android-arm64-v8a.zip"
                 else
                     "https://github.com/XTLS/Xray-core/releases/download/$latestTag/Xray-android-arm32-v7a.zip"
+                "xray_patterniha" -> if (arm64)
+                    "https://github.com/patterniha/Xray-core/releases/download/$latestTag/Xray-android-arm64-v8a.zip"
+                else
+                    "https://github.com/patterniha/Xray-core/releases/download/$latestTag/Xray-android-arm32-v7a.zip"
                 "singbox" -> if (arm64)
                     "https://github.com/SagerNet/sing-box/releases/download/$latestTag/sing-box-$cleanVer-android-arm64.tar.gz"
                 else
@@ -126,7 +131,7 @@ object CoreManager {
             downloadRaw(downloadUrl, tmpFile)
 
             when (coreId) {
-                "xray" -> extractFromZip(tmpFile, "xray", destFile)
+                "xray", "xray_patterniha" -> extractFromZip(tmpFile, "xray", destFile)
                 "mihomo" -> extractFromGzip(tmpFile, destFile)
                 "aether" -> extractFromTarGz(tmpFile, "aether", destFile)
                 "singbox" -> extractFromTarGz(tmpFile, "sing-box", destFile)

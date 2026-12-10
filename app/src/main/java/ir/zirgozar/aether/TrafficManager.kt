@@ -296,7 +296,7 @@ object TrafficManager {
         root.put("inbounds", inbounds)
 
         val proxyOutbound = when (appCfg.activeEngine) {
-            "xray" -> parseXrayOutbound(appCfg.customNodeLink) ?: socksBackendOutbound(backendSocksPort)
+            "xray", "patterniha" -> parseXrayOutbound(appCfg.customNodeLink) ?: socksBackendOutbound(backendSocksPort)
             else -> socksBackendOutbound(backendSocksPort)
         }
 
@@ -393,7 +393,7 @@ object TrafficManager {
         // 6. Block QUIC (UDP 443) — Fixed auto mode! Blocks UDP 443 on H2/TCP transports so browsers don't stall
         val shouldBlockQuic = when (traffic.blockQuic) {
             "1" -> true
-            "auto" -> (appCfg.activeEngine == "aether" && appCfg.transport == "h2") || appCfg.activeEngine == "xray"
+            "auto" -> (appCfg.activeEngine == "aether" && appCfg.transport == "h2") || appCfg.activeEngine == "xray" || appCfg.activeEngine == "patterniha"
             else -> false
         }
         if (shouldBlockQuic) {
@@ -508,6 +508,9 @@ object TrafficManager {
         val hostHeader = uri.getQueryParameter("host") ?: host
         val pbk = uri.getQueryParameter("pbk") ?: ""
         val sid = uri.getQueryParameter("sid") ?: ""
+        val fm = uri.getQueryParameter("fm") ?: ""
+        val cs = uri.getQueryParameter("cs") ?: ""
+        val ech = uri.getQueryParameter("ech") ?: ""
 
         val user = JSONObject().apply {
             put("id", uuid)
@@ -523,7 +526,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "vless")
             put("settings", JSONObject().put("vnext", vnext))
-            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid))
+            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech))
         }
     }
 
@@ -540,6 +543,9 @@ object TrafficManager {
         val hostHeader = uri.getQueryParameter("host") ?: host
         val pbk = uri.getQueryParameter("pbk") ?: ""
         val sid = uri.getQueryParameter("sid") ?: ""
+        val fm = uri.getQueryParameter("fm") ?: ""
+        val cs = uri.getQueryParameter("cs") ?: ""
+        val ech = uri.getQueryParameter("ech") ?: ""
 
         val servers = JSONArray().put(JSONObject().apply {
             put("address", host)
@@ -550,7 +556,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "trojan")
             put("settings", JSONObject().put("servers", servers))
-            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid))
+            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech))
         }
     }
 
@@ -582,7 +588,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "vmess")
             put("settings", JSONObject().put("vnext", vnext))
-            put("streamSettings", buildStreamSettings(net, tls, sni, "chrome", path, hostHeader, "", ""))
+            put("streamSettings", buildStreamSettings(net, tls, sni, "chrome", path, hostHeader, "", "", "", "", ""))
         }
     }
 
@@ -616,7 +622,8 @@ object TrafficManager {
 
     private fun buildStreamSettings(
         network: String, security: String, sni: String, fp: String,
-        path: String, hostHeader: String, pbk: String, sid: String
+        path: String, hostHeader: String, pbk: String, sid: String,
+        fm: String = "", cs: String = "", ech: String = ""
     ): JSONObject {
         return JSONObject().apply {
             put("network", network)
@@ -626,6 +633,8 @@ object TrafficManager {
                     put("serverName", sni)
                     put("fingerprint", fp)
                     put("allowInsecure", false)
+                    if (cs.isNotBlank()) put("cipherSuites", cs)
+                    if (ech.isNotBlank()) put("echConfigList", ech)
                 })
             } else if (security == "reality") {
                 put("realitySettings", JSONObject().apply {
@@ -649,6 +658,11 @@ object TrafficManager {
                     put("path", path)
                     put("host", hostHeader)
                 })
+            }
+            if (fm.trim().startsWith("{")) {
+                try {
+                    put("finalmask", JSONObject(fm.trim()))
+                } catch (_: Throwable) {}
             }
         }
     }

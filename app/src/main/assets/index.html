@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v8.0 Pro</title>
+<title>زیرگذر موبایل — v9.0 Turbo</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -68,7 +68,7 @@ body.is-connecting .ambient-orb { background: radial-gradient(circle, rgba(245, 
 body.is-connected .ping-dot { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
 
 .card {
-  background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(18px);
+  background: rgba(15, 23, 42, 0.92); border: 1px solid var(--border);
   border-radius: 24px; padding: 16px; margin-bottom: 13px;
   box-shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.06);
 }
@@ -121,7 +121,7 @@ body.is-connected .power-btn { background: radial-gradient(circle at 30% 25%, #3
 .tele-total { font-size: 10.5px; color: var(--muted); direction: ltr; display: block; text-align: left; margin-top: 2px; }
 
 /* 4-Engine Grid */
-.engine-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.engine-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 12px; }
 .eng-card { background: var(--glass-soft); border: 1px solid var(--border); border-radius: 14px; padding: 9px 4px; text-align: center; cursor: pointer; }
 .eng-card.selected { background: linear-gradient(160deg, rgba(56, 189, 248, 0.22), rgba(59, 130, 246, 0.12)); border-color: var(--cyan); }
 .eng-icon { font-size: 17px; display: block; margin-bottom: 2px; }
@@ -238,7 +238,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v8.0 Pro • 4-Core Engine</span>
+        <span>v9.0 Turbo • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -303,6 +303,11 @@ pre.log-box {
           <span class="eng-icon">🛡️</span>
           <span class="eng-name">Aether</span>
           <span class="eng-sub">آزاد WARP</span>
+        </div>
+        <div class="eng-card" id="eng-patterniha" onclick="selectEngine('patterniha')">
+          <span class="eng-icon">🔥</span>
+          <span class="eng-name">پترنیها</span>
+          <span class="eng-sub">رایگان</span>
         </div>
         <div class="eng-card" id="eng-xray" onclick="selectEngine('xray')">
           <span class="eng-icon">⚡</span>
@@ -415,6 +420,20 @@ pre.log-box {
         </div>
       </div>
 
+      <!-- Patterniha Free Core Panel -->
+      <div id="panel-patterniha" style="display:none;">
+        <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px 0;line-height:1.65;">
+          هسته اختصاصی <strong>Patterniha Xray</strong> با پشتیبانی کامل از FinalMask و اکانت‌های رایگان ساعتی پترنیها (دقیقاً مشابه زیرگذر).
+        </p>
+        <button id="pattnFetchBtn" class="btn btn-ok" style="width:100%;margin-bottom:10px;" onclick="fetchPatternihaFree()">
+          🔥 دریافت و انتخاب سریع‌ترین اکانت رایگان پترنیها
+        </button>
+        <div class="field">
+          <label>لینک فعال پترنیها (VLESS / Trojan با FinalMask)</label>
+          <textarea id="pattnNodeLink" rows="2" class="ltr" placeholder="با دکمه بالا خودکار پر می‌شود یا لینک دلخواه وارد کنید..." onchange="syncPattnInput()"></textarea>
+        </div>
+      </div>
+
       <!-- Xray Custom Node Panel -->
       <div id="panel-xray" style="display:none;">
         <div class="field">
@@ -469,6 +488,18 @@ pre.log-box {
       <div class="switch-row">
         <div class="switch-info"><span>⏰ آپدیت خودکار ۲۴ ساعته</span><small>به‌روزرسانی خودکار اشتراک‌ها و فایل‌های مسیریابی ایران</small></div>
         <label class="switch"><input id="autoUpdate24h" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div class="switch-row">
+        <div class="switch-info"><span>🔒 سپر حریم خصوصی (Privacy Shield)</span><small>مسدودسازی اسکرین‌شات و مخفی‌سازی محتوای اپ در صفحه برنامه‌های اخیر</small></div>
+        <label class="switch"><input id="privacyShield" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div class="field" style="margin-top:8px;margin-bottom:0;">
+        <label>پروفایل مصرف رم و سی‌پی‌یو (Aether Performance)</label>
+        <select id="perfProfile" onchange="saveForm(true)">
+          <option value="low">سبک و بهینه (Low — کمترین مصرف رم و باتری، پیشنهادی موبایل)</option>
+          <option value="medium">متعادل (Medium)</option>
+          <option value="high">حداکثری (High — مصرف رم بیشتر)</option>
+        </select>
       </div>
     </div>
 
@@ -661,7 +692,7 @@ pre.log-box {
     </div>
 
     <div class="card">
-      <h2 class="section-title">وضعیت ۴ هسته همراه برنامه</h2>
+      <h2 class="section-title">وضعیت ۵ هسته همراه برنامه</h2>
       <div id="coresList">در حال بارگذاری لیست هسته‌ها...</div>
     </div>
   </div>
@@ -711,6 +742,7 @@ let currentEngine = 'aether';
 let subState = { sources: [], nodes: [], activeLink: '' };
 let allInstalledApps = [];
 let pendingApkUrl = '';
+let lastLogVer = -1;
 
 /* FIX BUG #2: Strict HTML escaping to prevent broken UI or XSS from special chars in server/app names */
 function esc(str) {
@@ -785,6 +817,12 @@ window.__onAndroidEvent = function(event, data) {
     const inst = document.getElementById('installAppUpdBtn');
     if (inst) { inst.disabled = false; inst.textContent = '⬇️ دانلود و نصب آپدیت'; }
     if (data.message) showToast(data.message);
+  } else if (event === 'patterniha_ready') {
+    const b = document.getElementById('pattnFetchBtn');
+    if (b) { b.disabled = false; b.textContent = '🔥 دریافت و انتخاب سریع‌ترین اکانت رایگان پترنیها'; }
+    if (data && data.message) showToast(data.message);
+    loadInitial();
+    loadSubs();
   } else if (event === 'core_updated') {
     if (data && data.message) showToast(data.message);
     loadCores();
@@ -831,7 +869,7 @@ function formatDuration(sec) {
 
 function selectEngine(eng) {
   currentEngine = eng;
-  ['aether', 'xray', 'singbox', 'mihomo'].forEach(k => {
+  ['aether', 'patterniha', 'xray', 'singbox', 'mihomo'].forEach(k => {
     document.getElementById('eng-' + k).classList.toggle('selected', k === eng);
     document.getElementById('panel-' + k).style.display = k === eng ? 'block' : 'none';
   });
@@ -839,6 +877,8 @@ function selectEngine(eng) {
   saveForm();
 }
 
+function syncPattnInput() { document.getElementById('customNodeLink').value = document.getElementById('pattnNodeLink').value; saveForm(); }
+function fetchPatternihaFree() { if (!window.ZirgozarAndroid) return; const b = document.getElementById('pattnFetchBtn'); b.disabled = true; b.textContent = '⏳ در حال دریافت و تست پینگ اکانت‌های پترنیها...'; ZirgozarAndroid.fetchPatternihaFreeAsync(); }
 function syncSingboxInput() {
   document.getElementById('customNodeLink').value = document.getElementById('singboxInput').value;
   saveForm();
@@ -846,7 +886,8 @@ function syncSingboxInput() {
 
 function updateActiveBadge() {
   const pill = document.getElementById('activePill');
-  if (currentEngine === 'xray') pill.textContent = 'XRAY-CORE • NODE';
+  if (currentEngine === 'patterniha') pill.textContent = 'PATTERNIHA • FREE CORE';
+  else if (currentEngine === 'xray') pill.textContent = 'XRAY-CORE • NODE';
   else if (currentEngine === 'singbox') pill.textContent = 'SING-BOX • HY2/TUIC/WG';
   else if (currentEngine === 'mihomo') pill.textContent = 'MIHOMO • YAML';
   else {
@@ -859,7 +900,7 @@ function updateActiveBadge() {
 function getFormPayload() {
   const nodeLink = currentEngine === 'singbox'
     ? document.getElementById('singboxInput').value.trim()
-    : document.getElementById('customNodeLink').value.trim();
+    : (currentEngine === 'patterniha' ? document.getElementById('pattnNodeLink').value.trim() : document.getElementById('customNodeLink').value.trim());
   return {
     activeEngine: currentEngine,
     customNodeLink: nodeLink,
@@ -880,6 +921,8 @@ function getFormPayload() {
     lanUser: document.getElementById('lanUser').value.trim(),
     lanPass: document.getElementById('lanPass').value.trim(),
     githubRepo: document.getElementById('githubRepo').value.trim() || 'aminjamalibme-pixel/zirgozar-mobile',
+    perfProfile: document.getElementById('perfProfile').value || 'low',
+    privacyShield: document.getElementById('privacyShield').checked,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
     autoUpdate24h: document.getElementById('autoUpdate24h').checked
@@ -890,6 +933,9 @@ function applyConfigToUi(cfg) {
   currentEngine = cfg.activeEngine || 'aether';
   document.getElementById('customNodeLink').value = cfg.customNodeLink || '';
   document.getElementById('singboxInput').value = cfg.customNodeLink || '';
+  document.getElementById('pattnNodeLink').value = cfg.customNodeLink || '';
+  document.getElementById('perfProfile').value = cfg.perfProfile || 'low';
+  document.getElementById('privacyShield').checked = !!cfg.privacyShield;
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
   document.getElementById('transport').value = cfg.transport || 'h2';
@@ -911,7 +957,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('autoUpdate24h').checked = cfg.autoUpdate24h !== false;
   if (cfg.shareLink) document.getElementById('linkInput').value = cfg.shareLink;
 
-  ['aether', 'xray', 'singbox', 'mihomo'].forEach(k => {
+  ['aether', 'patterniha', 'xray', 'singbox', 'mihomo'].forEach(k => {
     document.getElementById('eng-' + k).classList.toggle('selected', k === currentEngine);
     document.getElementById('panel-' + k).style.display = k === currentEngine ? 'block' : 'none';
   });
@@ -1015,7 +1061,7 @@ function toggleConnect() {
 function saveAndConnect() {
   saveForm(true);
   if (window.ZirgozarAndroid) {
-    const st = JSON.parse(ZirgozarAndroid.getStatus());
+    const st = JSON.parse(ZirgozarAndroid.getStatus(lastLogVer));
     if (st.status !== 'CONNECTED' && st.status !== 'CONNECTING') ZirgozarAndroid.toggleConnection();
   }
 }
@@ -1370,9 +1416,9 @@ function loadCores() {
 
 /* ---------- Live Telemetry Polling ---------- */
 function pollStatus() {
-  if (!window.ZirgozarAndroid) return;
+  if (!window.ZirgozarAndroid || document.hidden) return;
   try {
-    const st = JSON.parse(ZirgozarAndroid.getStatus());
+    const st = JSON.parse(ZirgozarAndroid.getStatus(lastLogVer));
     const lbl = document.getElementById('powerLabel');
     const txt = document.getElementById('statusText');
 
@@ -1397,7 +1443,8 @@ function pollStatus() {
     }
 
     if (st.lastPingMs && st.lastPingMs > 0) document.getElementById('pingBadge').textContent = st.lastPingMs + ' ms';
-    if (st.logs) {
+    if (typeof st.logVer === 'number') lastLogVer = st.logVer;
+    if (st.logs !== undefined) {
       const box = document.getElementById('logBox');
       const atBottom = box.scrollHeight - box.scrollTop <= box.clientHeight + 30;
       box.textContent = st.logs;

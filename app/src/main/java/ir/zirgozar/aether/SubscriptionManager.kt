@@ -108,10 +108,34 @@ object SubscriptionManager {
         return "🌐"
     }
 
-    fun loadSources(context: Context): MutableList<SubSource> {
+    const val PATTERNIHA_SUB_ID = "sub_patterniha_free"
+    const val PATTERNIHA_SUB_URL = "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt"
+    const val TOP100_SUB_ID = "sub_top100_free"
+    const val TOP100_SUB_URL = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt"
+
+    fun ensureDefaultFreeSubs(context: Context) {
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (sp.getBoolean("seeded_free_subs_v9", false)) return
+        val existing = loadSourcesInternal(context)
+        if (existing.none { it.url == PATTERNIHA_SUB_URL }) {
+            existing.add(0, SubSource(PATTERNIHA_SUB_ID, "Patterniha-F (اکانت‌های رایگان پترنیها)", PATTERNIHA_SUB_URL))
+        }
+        if (existing.none { it.url == TOP100_SUB_URL }) {
+            existing.add(SubSource(TOP100_SUB_ID, "Top 100 (سرورهای رایگان زیرگذر)", TOP100_SUB_URL))
+        }
+        saveSources(context, existing)
+        sp.edit().putBoolean("seeded_free_subs_v9", true).apply()
+    }
+
+    private fun loadSourcesInternal(context: Context): MutableList<SubSource> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("sources", "[]") ?: "[]"
         val arr = JSONArray(raw)
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> SubSource.fromJson(o) } }.toMutableList()
+    }
+
+    fun loadSources(context: Context): MutableList<SubSource> {
+        ensureDefaultFreeSubs(context)
+        return loadSourcesInternal(context)
     }
 
     fun saveSources(context: Context, list: List<SubSource>) {
@@ -278,7 +302,11 @@ object SubscriptionManager {
                 AetherConfig.save(context, cur.copy(activeEngine = "singbox", customNodeLink = node.link, selectedNodeLabel = node.name))
             }
             else -> {
-                AetherConfig.save(context, cur.copy(activeEngine = "xray", customNodeLink = node.link, selectedNodeLabel = node.name))
+                val isPatterniha = node.subId == PATTERNIHA_SUB_ID ||
+                    node.link.contains("fm=", ignoreCase = true) ||
+                    node.link.contains("security=none", ignoreCase = true)
+                val eng = if (isPatterniha) "patterniha" else "xray"
+                AetherConfig.save(context, cur.copy(activeEngine = eng, customNodeLink = node.link, selectedNodeLabel = node.name))
             }
         }
         return node

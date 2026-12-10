@@ -1,6 +1,3 @@
-# زیرگذر موبایل — نسخه ۸.۰ حرفه‌ای (Zirgozar Mobile v8.0 Pro)
+# زیرگذر موبایل — نسخه ۹.۰ توربو (Zirgozar Mobile v9.0 Turbo)
 
-نسخه امضاشده Release و ایمن‌شده اپلیکیشن اندروید **زیرگذر** شامل:
-- رفع کامل ۵ آسیب‌پذیری و باگ ساختاری (ایزوله‌سازی بکاپ، رمزنگاری پروکسی هات‌اسپات، Split-DNS واقعی در Xray، خاموشی تضمینی هسته‌ها و قفل هم‌زمانی)
-- **آپدیت خودکار درون‌برنامه‌ای (Self-Updater)** از طریق GitHub Releases با زمان‌بندی هفتگی برای دریافت خودکار آخرین نسخه‌های **Aether، Xray-core، sing-box و Mihomo**
-- **بکاپ و بازیابی کامل تنظیمات (Export/Import JSON)** و سازگاری با **Always-On VPN** اندروید
+نسخه فوق‌سریع و امن‌شده اپلیکیشن اندروید **زیرگذر** با ۵ هسته کامل (**Aether**، **Xray Patterniha**، **Xray-core**، **sing-box** و **Mihomo**)، اشتراک رایگان پیش‌فرض **Patterniha-F** و **Top 100**، بهینه‌سازی مصرف رم و سی‌پی‌یو (`GOMEMLIMIT` + `GOGC` + `perf=low`) و امنیت تقویت‌شده WebView (`WebViewAssetLoader` + `FLAG_SECURE`).
