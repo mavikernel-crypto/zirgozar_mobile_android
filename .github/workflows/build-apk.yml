@@ -1,4 +1,4 @@
-name: Build & Release Zirgozar Mobile v8 Pro
+name: Build & Release Zirgozar Mobile v9 Turbo
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Download Latest Cores (Aether, Xray, sing-box, Mihomo, tun2socks AAR) & Iran Geo Rules
+      - name: Download Latest Cores (Aether, Xray, Xray-Patterniha, sing-box, Mihomo, tun2socks AAR) & Iran Geo Rules
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -38,7 +38,7 @@ jobs:
           mkdir -p app/src/main/jniLibs/armeabi-v7a
           mkdir -p app/src/main/assets/geo
           mkdir -p app/libs
-          mkdir -p /tmp/cores/aether64 /tmp/cores/aether32 /tmp/cores/xray64 /tmp/cores/xray32 /tmp/cores/sb64 /tmp/cores/sb32
+          mkdir -p /tmp/cores/aether64 /tmp/cores/aether32 /tmp/cores/xray64 /tmp/cores/xray32 /tmp/cores/pattn64 /tmp/cores/pattn32 /tmp/cores/sb64 /tmp/cores/sb32
 
           echo "1. Downloading CluvexStudio/Aether..."
           curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-arm64.tar.gz" -o /tmp/cores/aether-arm64.tar.gz
@@ -64,7 +64,33 @@ jobs:
             chmod 755 app/src/main/jniLibs/armeabi-v7a/libxray.so
           fi
 
-          echo "3. Downloading SagerNet/sing-box (Hysteria2, TUIC, WireGuard)..."
+          echo "3. Downloading patterniha/Xray-core (Patterniha Custom Core)..."
+          PATTN_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/patterniha/Xray-core/releases/latest" || true)
+          PATTN_64_URL=$(echo "$PATTN_JSON" | grep -oE '"browser_download_url":\s*"[^"]*android-arm64[^"]*\.zip"' | head -n 1 | cut -d '"' -f 4 || true)
+          if [ -n "$PATTN_64_URL" ]; then
+            echo "Patterniha ARM64 URL: $PATTN_64_URL"
+            if curl -fL "$PATTN_64_URL" -o /tmp/cores/pattn-arm64.zip; then
+              unzip -q /tmp/cores/pattn-arm64.zip -d /tmp/cores/pattn64
+              P_BIN=$(find /tmp/cores/pattn64 -type f -name 'xray' | head -n 1)
+              if [ -n "$P_BIN" ]; then
+                cp "$P_BIN" app/src/main/jniLibs/arm64-v8a/libxray_patterniha.so
+                chmod 755 app/src/main/jniLibs/arm64-v8a/libxray_patterniha.so
+              fi
+            fi
+          fi
+          PATTN_32_URL=$(echo "$PATTN_JSON" | grep -oE '"browser_download_url":\s*"[^"]*android-arm32[^"]*\.zip"' | head -n 1 | cut -d '"' -f 4 || true)
+          if [ -n "$PATTN_32_URL" ]; then
+            if curl -fL "$PATTN_32_URL" -o /tmp/cores/pattn-arm32.zip; then
+              unzip -q /tmp/cores/pattn-arm32.zip -d /tmp/cores/pattn32
+              P_BIN32=$(find /tmp/cores/pattn32 -type f -name 'xray' | head -n 1)
+              if [ -n "$P_BIN32" ]; then
+                cp "$P_BIN32" app/src/main/jniLibs/armeabi-v7a/libxray_patterniha.so
+                chmod 755 app/src/main/jniLibs/armeabi-v7a/libxray_patterniha.so
+              fi
+            fi
+          fi
+
+          echo "4. Downloading SagerNet/sing-box (Hysteria2, TUIC, WireGuard)..."
           SB_TAG=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/SagerNet/sing-box/releases/latest" | grep '"tag_name"' | head -n 1 | cut -d '"' -f 4 || true)
           SB_VER="${SB_TAG#v}"
           if [ -n "$SB_VER" ]; then
@@ -80,7 +106,7 @@ jobs:
             fi
           fi
 
-          echo "4. Downloading MetaCubeX/mihomo..."
+          echo "5. Downloading MetaCubeX/mihomo..."
           MIHOMO_TAG=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" | grep '"tag_name"' | head -n 1 | cut -d '"' -f 4 || true)
           if [ -n "$MIHOMO_TAG" ]; then
             if curl -fL "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_TAG}/mihomo-android-arm64-v8-${MIHOMO_TAG}.gz" -o /tmp/cores/mihomo64.gz; then
@@ -89,10 +115,10 @@ jobs:
             fi
           fi
 
-          echo "5. Downloading official heiher/hev-socks5-tunnel Android AAR..."
+          echo "6. Downloading official heiher/hev-socks5-tunnel Android AAR..."
           curl -fL "https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel.aar" -o app/libs/hev-socks5-tunnel.aar
 
-          echo "6. Bundling Chocolate4U Iran GeoIP & Geosite Lite rules..."
+          echo "7. Bundling Chocolate4U Iran GeoIP & Geosite Lite rules..."
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geoip-lite.dat" -o app/src/main/assets/geo/geoip.dat || true
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geosite-lite.dat" -o app/src/main/assets/geo/geosite.dat || true
 
@@ -127,8 +153,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v8.0.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((800 + BUILD_NUM)) -PversionNameOverride="8.0.${BUILD_NUM}"
+          echo "RELEASE_TAG=v9.0.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((900 + BUILD_NUM)) -PversionNameOverride="9.0.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -137,7 +163,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v8-Pro-APK
+          name: Zirgozar-Mobile-v9-Turbo-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
@@ -145,7 +171,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
-          body: "Automated Release build with latest Aether, Xray-core, sing-box, Mihomo & Iran Geo rules."
+          body: "Automated Release build with Aether, Xray-core, Xray-Patterniha, sing-box, Mihomo & Turbo RAM/CPU optimizations."
           files: Zirgozar-Mobile-Release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
