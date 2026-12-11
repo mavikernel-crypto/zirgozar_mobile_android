@@ -127,9 +127,15 @@ class ZirgozarVpnService : VpnService() {
                             ?: throw IllegalStateException("هسته Aether یافت نشد.")
                         val psiphonBin = File(applicationInfo.nativeLibraryDir, "libpsiphon.so").takeIf { it.exists() }
                         val lyrebirdBin = File(applicationInfo.nativeLibraryDir, "liblyrebird.so").takeIf { it.exists() }
+                        if (cfg.psiphon != "off" && psiphonBin == null) {
+                            throw IllegalStateException("فایل کمکی سایفون (libpsiphon.so) در این بیلد وجود ندارد. لطفاً نسخه ۱۰.۳ را با فایل build-apk.yml جدید بیلد بگیرید یا سایفون را خاموش کنید.")
+                        }
+                        val aetherEnv = mutableMapOf<String, String>()
+                        if (psiphonBin != null) aetherEnv["AETHER_PSIPHON_BIN"] = psiphonBin.absolutePath
+                        if (lyrebirdBin != null) aetherEnv["AETHER_TOR_PT"] = lyrebirdBin.absolutePath
                         val cmd = cfg.buildAetherCommand(aetherBin, stateDir, BACKEND_SOCKS_PORT, forceScanOnly = false, psiphonBin = psiphonBin, lyrebirdBin = lyrebirdBin)
                         VpnStateStore.appendLog("[Aether] اجرای هسته Aether روی پورت $BACKEND_SOCKS_PORT...")
-                        val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir)
+                        val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir, extraEnv = aetherEnv)
                         backendProcess = proc
                         pipeLogs(proc, "Aether")
 
@@ -227,9 +233,12 @@ class ZirgozarVpnService : VpnService() {
                         ?: throw IllegalStateException("هسته Aether یافت نشد.")
                     val psiphonBin = File(applicationInfo.nativeLibraryDir, "libpsiphon.so").takeIf { it.exists() }
                     val lyrebirdBin = File(applicationInfo.nativeLibraryDir, "liblyrebird.so").takeIf { it.exists() }
+                    val aetherEnv = mutableMapOf<String, String>()
+                    if (psiphonBin != null) aetherEnv["AETHER_PSIPHON_BIN"] = psiphonBin.absolutePath
+                    if (lyrebirdBin != null) aetherEnv["AETHER_TOR_PT"] = lyrebirdBin.absolutePath
                     val cmd = cfg.buildAetherCommand(aetherBin, stateDir, BACKEND_SOCKS_PORT, forceScanOnly = false, upstreamSocksPort = CHAIN_UPSTREAM_PORT, psiphonBin = psiphonBin, lyrebirdBin = lyrebirdBin)
                     VpnStateStore.appendLog("[Chain] اجرای Aether روی سرور Xray (پورت زنجیره‌ای $CHAIN_UPSTREAM_PORT)...")
-                    val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir)
+                    val proc = EndpointScanner.startBinaryWithFallback(this, "aether", cmd, stateDir, extraEnv = aetherEnv)
                     backendProcess = proc
                     pipeLogs(proc, "Aether-Chain")
                     var ready = false

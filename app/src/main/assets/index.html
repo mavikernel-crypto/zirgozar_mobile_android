@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v10.2 Psiphon</title>
+<title>زیرگذر موبایل — v10.3 Psiphon</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -238,7 +238,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v10.2 Psiphon • 4-Core Engine</span>
+        <span>v10.3 Psiphon • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -782,7 +782,13 @@ pre.log-box {
         <label>مخزن گیت‌هاب شما (برای دریافت Release)</label>
         <input id="githubRepo" type="text" class="ltr" value="aminjamalibme-pixel/zirgozar-mobile" onchange="saveForm()">
       </div>
-      <div id="appUpdateBox" style="font-size:12px;color:var(--cyan);margin-bottom:9px;"></div>
+      <div id="appUpdateBox" style="font-size:12px;color:var(--cyan);margin-bottom:8px;"></div>
+      <div id="appUpdateProgressWrap" style="display:none;margin-bottom:10px;">
+        <div style="height:8px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
+          <div id="appUpdateBar" style="height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#10b981);transition:width 0.2s;"></div>
+        </div>
+        <div id="appUpdatePct" style="font-size:11px;color:#6ee7b7;margin-top:4px;text-align:center;">در حال دانلود و آماده‌سازی نصب...</div>
+      </div>
       <div class="btn-row">
         <button id="checkAppUpdBtn" class="btn btn-primary" onclick="checkAppUpdate()">🔍 بررسی نسخه جدید</button>
         <button id="installAppUpdBtn" class="btn btn-ok" style="display:none;" onclick="installAppUpdate()">⬇️ دانلود و نصب آپدیت</button>
@@ -806,7 +812,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۰.۲ (Aether + Psiphon/Tor)</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۰.۳ (Aether + Psiphon/Tor + In-App Updater)</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -930,9 +936,27 @@ window.__onAndroidEvent = function(event, data) {
       if (inst) inst.style.display = 'none';
     }
     if (data.message) showToast(data.message);
+  } else if (event === 'app_update_progress') {
+    const wrap = document.getElementById('appUpdateProgressWrap');
+    const bar = document.getElementById('appUpdateBar');
+    const pctLbl = document.getElementById('appUpdatePct');
+    const inst = document.getElementById('installAppUpdBtn');
+    if (wrap) wrap.style.display = 'block';
+    const pct = data.percent >= 0 ? data.percent : 0;
+    if (bar) bar.style.width = pct + '%';
+    const dlTxt = formatBytes(data.downloaded || 0);
+    const totTxt = data.total > 0 ? (' / ' + formatBytes(data.total)) : '';
+    if (pctLbl) {
+      pctLbl.textContent = pct >= 100
+        ? '✅ دانلود کامل شد — در حال باز کردن نصب‌کننده اندروید...'
+        : ('⏳ در حال دانلود و نصب مستقیم... ' + pct + '% (' + dlTxt + totTxt + ')');
+    }
+    if (inst) inst.textContent = pct >= 100 ? '📦 در حال نصب...' : ('⏳ در حال دانلود ' + pct + '%');
   } else if (event === 'app_update_install') {
     const inst = document.getElementById('installAppUpdBtn');
-    if (inst) { inst.disabled = false; inst.textContent = '⬇️ دانلود و نصب آپدیت'; }
+    const box = document.getElementById('appUpdateBox');
+    if (inst) { inst.disabled = false; inst.textContent = '⬇️ دانلود و نصب مستقیم'; }
+    if (box && data.message) box.textContent = data.message;
     if (data.message) showToast(data.message);
   } else if (event === 'patterniha_ready') {
     const b = document.getElementById('pattnFetchBtn');
@@ -1153,7 +1177,11 @@ function installAppUpdate() {
   if (!window.ZirgozarAndroid || !pendingApkUrl) return;
   const inst = document.getElementById('installAppUpdBtn');
   inst.disabled = true;
-  inst.textContent = '⏳ در حال دانلود APK...';
+  inst.textContent = '⏳ در حال شروع دانلود...';
+  const wrap = document.getElementById('appUpdateProgressWrap');
+  if (wrap) wrap.style.display = 'block';
+  const bar = document.getElementById('appUpdateBar');
+  if (bar) bar.style.width = '2%';
   ZirgozarAndroid.installAppUpdateAsync(pendingApkUrl);
 }
 function exportBackup() { if (window.ZirgozarAndroid) ZirgozarAndroid.exportBackup(); }

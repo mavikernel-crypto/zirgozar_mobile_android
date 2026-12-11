@@ -473,7 +473,13 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun installAppUpdateAsync(apkUrl: String) {
             bgExecutor.execute {
-                val (ok, msg) = AppUpdater.downloadAndInstallApk(applicationContext, apkUrl)
+                val (ok, msg) = AppUpdater.downloadAndInstallApk(applicationContext, apkUrl) { pct, dl, total ->
+                    emitJsEvent("app_update_progress", JSONObject().apply {
+                        put("percent", pct)
+                        put("downloaded", dl)
+                        put("total", total)
+                    })
+                }
                 emitJsEvent("app_update_install", JSONObject().put("ok", ok).put("message", msg))
             }
         }

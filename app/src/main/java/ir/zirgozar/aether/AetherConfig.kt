@@ -182,6 +182,8 @@ data class AetherConfig(
             if (region.isNotBlank()) {
                 cmd.add("--psiphon-region"); cmd.add(region.trim().uppercase())
             }
+            val psiDataDir = File(stateDir, "psiphon_data").apply { mkdirs() }
+            cmd.add("--psiphon-dir"); cmd.add(psiDataDir.absolutePath)
             if (psiphonBin != null && psiphonBin.exists()) {
                 cmd.add("--psiphon-bin"); cmd.add(psiphonBin.absolutePath)
             }
