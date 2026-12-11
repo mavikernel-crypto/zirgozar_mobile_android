@@ -40,16 +40,36 @@ jobs:
           mkdir -p app/libs
           mkdir -p /tmp/cores/aether64 /tmp/cores/aether32 /tmp/cores/xray64 /tmp/cores/xray32 /tmp/cores/pattn64 /tmp/cores/pattn32 /tmp/cores/sb64 /tmp/cores/sb32
 
-          echo "1. Downloading CluvexStudio/Aether..."
+          echo "1. Downloading CluvexStudio/Aether (+ Psiphon & Lyrebird PT helpers)..."
           curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-arm64.tar.gz" -o /tmp/cores/aether-arm64.tar.gz
           tar -xzf /tmp/cores/aether-arm64.tar.gz -C /tmp/cores/aether64
           cp "$(find /tmp/cores/aether64 -type f -name 'aether' | head -n 1)" app/src/main/jniLibs/arm64-v8a/libaether.so
           chmod 755 app/src/main/jniLibs/arm64-v8a/libaether.so
+          PSIPHON64=$(find /tmp/cores/aether64 -type f -name 'psiphon-tunnel-core' | head -n 1 || true)
+          if [ -n "$PSIPHON64" ]; then
+            cp "$PSIPHON64" app/src/main/jniLibs/arm64-v8a/libpsiphon.so
+            chmod 755 app/src/main/jniLibs/arm64-v8a/libpsiphon.so
+          fi
+          LYRE64=$(find /tmp/cores/aether64 -type f -name 'lyrebird' | head -n 1 || true)
+          if [ -n "$LYRE64" ]; then
+            cp "$LYRE64" app/src/main/jniLibs/arm64-v8a/liblyrebird.so
+            chmod 755 app/src/main/jniLibs/arm64-v8a/liblyrebird.so
+          fi
 
           if curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-armv7.tar.gz" -o /tmp/cores/aether-armv7.tar.gz; then
             tar -xzf /tmp/cores/aether-armv7.tar.gz -C /tmp/cores/aether32
             cp "$(find /tmp/cores/aether32 -type f -name 'aether' | head -n 1)" app/src/main/jniLibs/armeabi-v7a/libaether.so
             chmod 755 app/src/main/jniLibs/armeabi-v7a/libaether.so
+            PSIPHON32=$(find /tmp/cores/aether32 -type f -name 'psiphon-tunnel-core' | head -n 1 || true)
+            if [ -n "$PSIPHON32" ]; then
+              cp "$PSIPHON32" app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
+              chmod 755 app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
+            fi
+            LYRE32=$(find /tmp/cores/aether32 -type f -name 'lyrebird' | head -n 1 || true)
+            if [ -n "$LYRE32" ]; then
+              cp "$LYRE32" app/src/main/jniLibs/armeabi-v7a/liblyrebird.so
+              chmod 755 app/src/main/jniLibs/armeabi-v7a/liblyrebird.so
+            fi
           fi
 
           echo "2. Downloading XTLS/Xray-core..."
@@ -153,8 +173,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v10.1.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1010 + BUILD_NUM)) -PversionNameOverride="10.1.${BUILD_NUM}"
+          echo "RELEASE_TAG=v10.2.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1020 + BUILD_NUM)) -PversionNameOverride="10.2.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -163,7 +183,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v10.1-Final-APK
+          name: Zirgozar-Mobile-v10.2-Psiphon-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
