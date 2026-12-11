@@ -63,7 +63,11 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="ir.zirgozar.aether.WIDGET_TOGGLE" />
             </intent-filter>
-    
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zirgozar_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -73,11 +77,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-
-        <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/zirgozar_widget_info" />
-        </receiver>
 
         <meta-data
             android:name="ir.zirgozar.developer"
