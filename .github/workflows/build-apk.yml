@@ -1,4 +1,4 @@
-name: Build & Release Zirgozar Mobile v10 Master (maviamin)
+name: Build & Release Zirgozar Mobile v11 Apex (maviamin)
 
 on:
   push:
@@ -185,8 +185,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v10.3.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1030 + BUILD_NUM)) -PversionNameOverride="10.3.${BUILD_NUM}"
+          echo "RELEASE_TAG=v11.0.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1100 + BUILD_NUM)) -PversionNameOverride="11.0.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -195,7 +195,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v10.3-Final-APK
+          name: Zirgozar-Mobile-v11-Apex-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
@@ -203,7 +203,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
-          body: "Zirgozar Mobile v10 Master by maviamin — 5-Core Engine (Aether, Xray, Patterniha, sing-box, Mihomo), Home Widget, Smart Network Profiles, Traffic Charts, Exit IP & Chain Proxy."
+          body: "Zirgozar Mobile v11 Apex by maviamin — 5 Cores + Psiphon/Tor, Load Balancing, Real-Delay Sift, Global Fragment/Mux, DoH, GeoView, Live Connections, Instant Pause, Proxy-Only, Biometric Lock & AMOLED UI."
           files: Zirgozar-Mobile-Release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
