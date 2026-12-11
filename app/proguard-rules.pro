@@ -5,7 +5,7 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keep class ir.zirgozar.aether.MainActivity$WebAppBridge { *; }
+-keep class ir.zirgozar.aether.MainActivity$ZirgozarBridge { *; }
 
 # Keep hev-socks5-tunnel JNI native bridge intact (CRITICAL for TUN!)
 -keep class hev.htproxy.** { *; }
