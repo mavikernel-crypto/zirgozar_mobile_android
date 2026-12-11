@@ -259,6 +259,7 @@ object TrafficManager {
                 put("settings", JSONObject().apply {
                     put("auth", "noauth")
                     put("udp", true)
+                    put("ip", "127.0.0.1")
                 })
                 put("sniffing", JSONObject().apply {
                     put("enabled", true)

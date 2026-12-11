@@ -539,7 +539,7 @@ class ZirgozarVpnService : VpnService() {
             "socks5:\n" +
             "  port: $XRAY_SOCKS_PORT\n" +
             "  address: 127.0.0.1\n" +
-            "  udp: 'tcp'\n" +
+            "  udp: 'udp'\n" +
             "misc:\n" +
             "  task-stack-size: 40960\n" +
             "  connect-timeout: 5000\n" +
