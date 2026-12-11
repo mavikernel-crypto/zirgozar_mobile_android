@@ -4,7 +4,11 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -31,6 +35,11 @@ class ZirgozarVpnService : VpnService() {
     private val tproxyStarted = AtomicBoolean(false)
     private val lifecycleLock = ReentrantLock()
     private val sessionSeq = AtomicLong(0L)
+    @Volatile private var isScreenOn = true
+    @Volatile private var screenOffSinceMs = 0L
+    @Volatile private var idleBytesSinceScreenOff = 0L
+    @Volatile private var autoSlept = false
+    private var screenReceiver: BroadcastReceiver? = null
 
     companion object {
         const val ACTION_START = "ir.zirgozar.aether.START"
@@ -44,6 +53,42 @@ class ZirgozarVpnService : VpnService() {
         private const val CHAIN_UPSTREAM_PORT = 10819
         private const val CHANNEL_ID = "zirgozar_mobile_vpn"
         private const val NOTIF_ID = 101
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        isScreenOn = try {
+            (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+        } catch (_: Throwable) { true }
+
+        val rx = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        isScreenOn = false
+                        screenOffSinceMs = System.currentTimeMillis()
+                        idleBytesSinceScreenOff = 0L
+                    }
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                        isScreenOn = true
+                        screenOffSinceMs = 0L
+                        idleBytesSinceScreenOff = 0L
+                        if (autoSlept && VpnStateStore.status == "CONNECTED" && VpnStateStore.isPaused) {
+                            autoSlept = false
+                            VpnStateStore.appendLog("[SmartSleep] صفحه روشن شد؛ ادامه فوری تونل...")
+                            resumeTunOnly()
+                        }
+                    }
+                }
+            }
+        }
+        screenReceiver = rx
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        try { registerReceiver(rx, filter) } catch (_: Throwable) {}
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -306,41 +351,71 @@ class ZirgozarVpnService : VpnService() {
                     }
                 }.start()
 
-                // 4. Telemetry + Usage Accounting + Auto-Failover Watchdog Loop
+                // 4. Screen-Aware Eco Telemetry + Smart Sleep Timer + Auto-Failover Watchdog
                 var prevRx = 0L
                 var prevTx = 0L
-                var secCounter = 0
+                var elapsedSec = 0L
+                var lastUsageFlushSec = 0L
+                var lastWidgetSyncSec = 0L
+                var lastWatchdogSec = 0L
                 var failStreak = 0
+                autoSlept = false
 
                 while (!stopping.get() && xProc.isAlive && (backendProcess == null || backendProcess!!.isAlive)) {
-                    try {
-                        val stats = TProxyService.TProxyGetStats()
-                        if (stats != null && stats.size >= 4) {
-                            val curTx = stats[1]
-                            val curRx = stats[3]
-                            val dTx = (curTx - prevTx).coerceAtLeast(0L)
-                            val dRx = (curRx - prevRx).coerceAtLeast(0L)
-                            VpnStateStore.txSpeedBps = dTx
-                            VpnStateStore.rxSpeedBps = dRx
-                            accTx += dTx
-                            accRx += dRx
-                            prevTx = curTx
-                            prevRx = curRx
-                            VpnStateStore.txBytes = curTx
-                            VpnStateStore.rxBytes = curRx
+                    val stepSec = if (isScreenOn) 1L else 5L
+                    if (!VpnStateStore.isPaused && !VpnStateStore.isProxyOnly) {
+                        try {
+                            val stats = TProxyService.TProxyGetStats()
+                            if (stats != null && stats.size >= 4) {
+                                val curTx = stats[1]
+                                val curRx = stats[3]
+                                val dTx = (curTx - prevTx).coerceAtLeast(0L)
+                                val dRx = (curRx - prevRx).coerceAtLeast(0L)
+                                VpnStateStore.txSpeedBps = dTx / stepSec
+                                VpnStateStore.rxSpeedBps = dRx / stepSec
+                                accTx += dTx
+                                accRx += dRx
+                                if (!isScreenOn) idleBytesSinceScreenOff += (dTx + dRx)
+                                prevTx = curTx
+                                prevRx = curRx
+                                VpnStateStore.txBytes = curTx
+                                VpnStateStore.rxBytes = curRx
+                            }
+                        } catch (_: Throwable) {
                         }
-                    } catch (_: Throwable) {
                     }
 
-                    secCounter++
-                    if (secCounter % 15 == 0 && (accRx > 0L || accTx > 0L)) {
+                    elapsedSec += stepSec
+
+                    // Smart Sleep Timer: if screen is OFF >= 30 min with negligible traffic (<32KB), auto-Pause TUN
+                    if (cfg.smartSleep && !isScreenOn && !VpnStateStore.isPaused && !VpnStateStore.isProxyOnly && screenOffSinceMs > 0L) {
+                        val offDurationMs = System.currentTimeMillis() - screenOffSinceMs
+                        if (offDurationMs >= 1_800_000L) {
+                            if (idleBytesSinceScreenOff < 32_768L) {
+                                autoSlept = true
+                                VpnStateStore.appendLog("[SmartSleep] ۳۰ دقیقه بیکاری با صفحه خاموش؛ توقف موقت خودکار برای صرفه‌جویی باتری.")
+                                pauseTunOnly()
+                            } else {
+                                // Active background download detected; reset 30-min idle window
+                                screenOffSinceMs = System.currentTimeMillis()
+                                idleBytesSinceScreenOff = 0L
+                            }
+                        }
+                    }
+
+                    if (elapsedSec - lastUsageFlushSec >= 20L && (accRx > 0L || accTx > 0L)) {
                         UsageStatsManager.recordDelta(this, accRx, accTx)
                         accRx = 0L; accTx = 0L
+                        lastUsageFlushSec = elapsedSec
                     }
-                    if (secCounter % 15 == 0) {
+                    // Update home widget ONLY when screen is ON (zero wasted renders while screen is off)
+                    if (isScreenOn && elapsedSec - lastWidgetSyncSec >= 15L) {
                         ZirgozarWidgetProvider.updateAllWidgets(this)
+                        lastWidgetSyncSec = elapsedSec
                     }
-                    if (cfg.autoFailover && secCounter >= 45 && secCounter % 45 == 0) {
+                    // Run Watchdog ONLY when screen is ON and not paused (lets cellular modem sleep deeply at night!)
+                    if (cfg.autoFailover && isScreenOn && !VpnStateStore.isPaused && elapsedSec - lastWatchdogSec >= 45L) {
+                        lastWatchdogSec = elapsedSec
                         val ok = EndpointScanner.verifySocksConnectivity(XRAY_SOCKS_PORT)
                         if (ok) {
                             failStreak = 0
@@ -360,7 +435,7 @@ class ZirgozarVpnService : VpnService() {
                             }
                         }
                     }
-                    Thread.sleep(1000)
+                    Thread.sleep(stepSec * 1000L)
                 }
 
                 if (!stopping.get() && !triggerFailover) {
@@ -466,7 +541,7 @@ class ZirgozarVpnService : VpnService() {
             VpnStateStore.isPaused = true
             VpnStateStore.rxSpeedBps = 0L
             VpnStateStore.txSpeedBps = 0L
-            VpnStateStore.statusMessage = "توقف موقت (هسته‌ها گرم و آماده)"
+            VpnStateStore.statusMessage = if (autoSlept) "خواب هوشمند (صرفه‌جویی باتری)" else "توقف موقت (هسته‌ها گرم و آماده)"
             VpnStateStore.appendLog("[Pause] تونل موقتاً متوقف شد؛ هسته Aether/Xray در پس‌زمینه آماده است.")
             updateNotification("توقف موقت — آماده ادامه فوری")
             ZirgozarTileService.requestSync(this)
@@ -592,6 +667,7 @@ class ZirgozarVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        try { screenReceiver?.let { unregisterReceiver(it) }; screenReceiver = null } catch (_: Throwable) {}
         stopping.set(true)
         cleanupResources(keepStatus = false)
         super.onDestroy()

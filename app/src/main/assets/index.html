@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v11.1 Final</title>
+<title>زیرگذر موبایل — v11.2 Eco</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -268,7 +268,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v11.1 Final • 4-Core Engine</span>
+        <span>v11.2 Eco • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -313,6 +313,11 @@ pre.log-box {
         <button id="speedBtn" class="action-pill" onclick="runSpeedTest()"><span>🚀</span><span>تست سرعت</span></button>
         <button id="tunerBtn" class="action-pill" onclick="runIspTuner()"><span>🧠</span><span>تنظیم هوشمند</span></button>
       </div>
+      <div class="hero-actions" style="margin-top:-4px;">
+        <button id="aiCheckBtn" class="action-pill" style="border-color:rgba(56,189,248,0.35);color:#bae6fd;" onclick="runAiUnlockCheck()"><span>🤖</span><span>سنجش هوش مصنوعی</span></button>
+        <button class="action-pill" style="border-color:rgba(59,130,246,0.38);color:#93c5fd;" onclick="openTelegramProxy()"><span>✈️</span><span>پروکسی تلگرام</span></button>
+      </div>
+      <div id="aiUnlockGrid" style="display:none;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:11px;"></div>
 
       <div class="telemetry-grid">
         <div class="tele-box">
@@ -685,6 +690,10 @@ pre.log-box {
         <label class="switch"><input id="aiMode" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
       <div class="switch-row">
+        <div class="switch-info"><span>🌙 خواب هوشمند در بیکاری (Smart Sleep)</span><small>توقف موقت خودکار پس از ۳۰ دقیقه بیکاری با صفحه خاموش و ادامه زیر ۱ ثانیه</small></div>
+        <label class="switch"><input id="smartSleep" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div class="switch-row">
         <div class="switch-info"><span>👁️ ثبت زنده دامنه‌ها (Live Inspector)</span><small>خاموش = کمترین مصرف رم و باتری • هنگام عیب‌یابی روشن کنید</small></div>
         <label class="switch"><input id="liveInspector" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
@@ -954,7 +963,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۱ Final (10/10) • طراحی توسط maviamin</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۲ Eco • طراحی توسط maviamin</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -1040,6 +1049,21 @@ window.__onAndroidEvent = function(event, data) {
     if (b) { b.disabled = false; b.textContent = '🎯 غربال واقعی'; }
     showToast(data.bestName ? ('غربال کامل شد • بهترین: ' + data.bestName + ' (' + data.bestPing + ' ms)') : ((data.okCount || 0) + ' سرور تایید شد'));
     loadInitial(); loadSubs();
+  } else if (event === 'ai_unlock_done') {
+    const b = document.getElementById('aiCheckBtn');
+    if (b) { b.disabled = false; b.innerHTML = '<span>🤖</span><span>سنجش هوش مصنوعی</span>'; }
+    const grid = document.getElementById('aiUnlockGrid');
+    if (grid && data && Array.isArray(data.results)) {
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+      data.results.forEach(item => {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (item.ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:12px;padding:6px 4px;text-align:center;';
+        cell.innerHTML = '<div style="font-size:12px;font-weight:800;color:' + (item.ok ? '#6ee7b7' : '#fda4af') + ';">' + (item.ok ? '✅ ' : '❌ ') + esc(item.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;direction:ltr;">' + esc(item.detail || '') + '</div>';
+        grid.appendChild(cell);
+      });
+      showToast('سنجش سلامت ChatGPT، Gemini، Claude و YouTube انجام شد');
+    }
   } else if (event === 'speed_done') {
     const b = document.getElementById('speedBtn');
     if (b) { b.disabled = false; b.innerHTML = '<span>🚀</span><span>تست سرعت</span>'; }
@@ -1237,6 +1261,7 @@ function getFormPayload() {
     subDiscardFilter: document.getElementById('subDiscardFilter').value.trim(),
     aiMode: document.getElementById('aiMode').checked,
     liveInspector: document.getElementById('liveInspector').checked,
+    smartSleep: document.getElementById('smartSleep').checked,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
     autoUpdate24h: document.getElementById('autoUpdate24h').checked
@@ -1267,6 +1292,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('subDiscardFilter').value = cfg.subDiscardFilter || '';
   document.getElementById('aiMode').checked = cfg.aiMode !== false;
   document.getElementById('liveInspector').checked = !!cfg.liveInspector;
+  document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
   document.getElementById('transport').value = cfg.transport || 'h2';
@@ -1373,6 +1399,15 @@ function applyTheme(mode) {
 }
 function onThemeChange() { applyTheme(document.getElementById('themeMode').value); saveForm(true); }
 function activateAiMode() { if (!window.ZirgozarAndroid) return; const res = ZirgozarAndroid.applyAiModePreset(); if (res) { applyConfigToUi(JSON.parse(res)); showToast('حالت ویژه هوش مصنوعی (Aether + Psiphon DE) فعال شد!'); } }
+function runAiUnlockCheck() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('aiCheckBtn');
+  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست...</span>'; }
+  ZirgozarAndroid.checkAiUnlockAsync();
+}
+function openTelegramProxy() {
+  if (window.ZirgozarAndroid) ZirgozarAndroid.openTelegramProxy();
+}
 function pauseResume() { if (window.ZirgozarAndroid) ZirgozarAndroid.pauseResumeVpn(); }
 function runSpeedTest() {
   if (!window.ZirgozarAndroid) return;

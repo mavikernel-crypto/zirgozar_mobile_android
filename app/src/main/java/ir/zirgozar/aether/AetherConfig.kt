@@ -50,7 +50,8 @@ data class AetherConfig(
     val subKeepFilter: String = "",
     val subDiscardFilter: String = "",
     val liveInspector: Boolean = false,
-    val aiMode: Boolean = true
+    val aiMode: Boolean = true,
+    val smartSleep: Boolean = true
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -99,6 +100,7 @@ data class AetherConfig(
             put("subDiscardFilter", subDiscardFilter)
             put("liveInspector", liveInspector)
             put("aiMode", aiMode)
+            put("smartSleep", smartSleep)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -291,7 +293,8 @@ data class AetherConfig(
                 subKeepFilter = sp.getString("subKeepFilter", "") ?: "",
                 subDiscardFilter = sp.getString("subDiscardFilter", "") ?: "",
                 liveInspector = sp.getBoolean("liveInspector", false),
-                aiMode = sp.getBoolean("aiMode", true)
+                aiMode = sp.getBoolean("aiMode", true),
+                smartSleep = sp.getBoolean("smartSleep", true)
             )
         }
 
@@ -342,6 +345,7 @@ data class AetherConfig(
                 .putString("subDiscardFilter", cfg.subDiscardFilter)
                 .putBoolean("liveInspector", cfg.liveInspector)
                 .putBoolean("aiMode", cfg.aiMode)
+                .putBoolean("smartSleep", cfg.smartSleep)
                 .apply()
         }
 
@@ -392,7 +396,8 @@ data class AetherConfig(
                 subKeepFilter = j.optString("subKeepFilter", "").trim(),
                 subDiscardFilter = j.optString("subDiscardFilter", "").trim(),
                 liveInspector = j.optBoolean("liveInspector", false),
-                aiMode = j.optBoolean("aiMode", true)
+                aiMode = j.optBoolean("aiMode", true),
+                smartSleep = j.optBoolean("smartSleep", true)
             )
         }
 

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -634,6 +635,26 @@ class MainActivity : AppCompatActivity() {
             bgExecutor.execute {
                 val res = SubscriptionManager.runSpeedBenchmark()
                 emitJsEvent("speed_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun checkAiUnlockAsync() {
+            bgExecutor.execute {
+                val res = AiUnlockChecker.runCheck()
+                emitJsEvent("ai_unlock_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun openTelegramProxy() {
+            runOnUiThread {
+                val tgUri = Uri.parse("tg://socks?server=127.0.0.1&port=${ZirgozarVpnService.XRAY_SOCKS_PORT}")
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, tgUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Throwable) {
+                    Toast.makeText(this@MainActivity, "اپلیکیشن تلگرام نصب نیست یا از لینک tg:// پشتیبانی نمی‌کند. (پورت محلی: 127.0.0.1:${ZirgozarVpnService.XRAY_SOCKS_PORT})", Toast.LENGTH_LONG).show()
+                }
             }
         }
 
