@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v11.6 Gold</title>
+<title>زیرگذر موبایل — v11.7 Gold</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -268,7 +268,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v11.6 Gold • 4-Core Engine</span>
+        <span>v11.7 Gold • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -764,6 +764,7 @@ pre.log-box {
         <button id="siftBtn" class="btn btn-primary" onclick="runRealSift()">🎯 غربال واقعی</button>
         <button id="fastestBtn" class="btn btn-ok" onclick="pickFastestNode()">⚡ سریع‌ترین</button>
       </div>
+      <button class="btn" style="width:100%;margin-bottom:10px;border-color:rgba(56,189,248,0.35);color:#bae6fd;" onclick="saveAetherToList()">🛡️ افزودن تنظیمات فعلی Aether به لیست سرورها</button>
       <div class="field">
         <input id="nodeSearch" type="text" placeholder="🔍 جستجو در نام یا آدرس سرورها..." oninput="renderNodes()">
       </div>
@@ -963,7 +964,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۶ Gold (10/10) • طراحی توسط maviamin</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۷ Gold (10/10) • طراحی توسط maviamin</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -1604,18 +1605,24 @@ function loadSubs() {
   const srcBox = document.getElementById('subSourcesList');
   srcBox.innerHTML = '';
   (subState.sources || []).forEach(s => {
+    const isEn = s.enabled !== false;
     const card = document.createElement('div');
     card.className = 'sub-card';
+    card.style.opacity = isEn ? '1' : '0.62';
     card.innerHTML = `
-      <div class="rule-head">
-        <strong style="font-size:13px;">${esc(s.name)}</strong>
-        <span class="engine-badge">${Number(s.nodeCount || 0)} سرور</span>
+      <div class="rule-head" style="align-items:center;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <strong style="font-size:13px;">${esc(s.name)}</strong>
+          <span class="engine-badge">${isEn ? (Number(s.nodeCount || 0) + ' سرور') : 'غیرفعال'}</span>
+        </div>
+        <label class="switch" style="flex-shrink:0;"><input type="checkbox" class="sub-en-chk" ${isEn ? 'checked' : ''}><span class="slider"></span></label>
       </div>
       <div style="font-size:10.5px;color:var(--muted);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;">${esc(s.url)}</div>
       <div class="btn-row">
-        <button class="btn btn-primary btn-ref">🔄 به‌روزرسانی</button>
+        <button class="btn btn-primary btn-ref" ${isEn ? '' : 'disabled style="opacity:0.5;"'}>🔄 به‌روزرسانی</button>
         <button class="btn btn-danger btn-del" style="flex:0 0 76px;">حذف</button>
       </div>`;
+    card.querySelector('.sub-en-chk').onchange = (ev) => toggleSubEnabled(s.id, ev.target.checked);
     card.querySelector('.btn-ref').onclick = () => refreshSub(s.id);
     card.querySelector('.btn-del').onclick = () => deleteSub(s.id);
     srcBox.appendChild(card);
@@ -1633,6 +1640,22 @@ function addSub() {
   ZirgozarAndroid.addSubscriptionAsync(name, url);
 }
 
+function toggleSubEnabled(subId, enabled) {
+  if (!window.ZirgozarAndroid) return;
+  ZirgozarAndroid.toggleSubscription(subId, enabled);
+  showToast(enabled ? 'اشتراک فعال شد (سرورها در لیست قرار گرفتند)' : 'اشتراک غیرفعال شد (سرورها از لیست مخفی شدند)');
+  loadSubs();
+}
+function saveAetherToList() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const raw = ZirgozarAndroid.saveCurrentAetherNode();
+  if (raw) {
+    const n = JSON.parse(raw);
+    showToast('پروفایل Aether به لیست سرورها اضافه شد: ' + n.name);
+    loadSubs();
+  }
+}
 function refreshSub(subId) { showToast('در حال به‌روزرسانی اشتراک...'); ZirgozarAndroid.refreshSubscriptionAsync(subId); }
 function deleteSub(subId) { ZirgozarAndroid.deleteSubscription(subId); showToast('اشتراک حذف شد'); loadSubs(); }
 function clearNodes() { ZirgozarAndroid.clearAllNodes(); showToast('لیست سرورها پاک شد'); loadSubs(); }

@@ -363,6 +363,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun toggleSubscription(subId: String, enabled: Boolean): Boolean {
+            return SubscriptionManager.toggleSubscriptionEnabled(this@MainActivity, subId, enabled)
+        }
+
+        @JavascriptInterface
+        fun saveCurrentAetherNode(): String {
+            return SubscriptionManager.saveCurrentAetherAsNode(this@MainActivity).toJson().toString()
+        }
+
+        @JavascriptInterface
         fun clearAllNodes(): Boolean {
             SubscriptionManager.clearAllNodes(this@MainActivity)
             return true

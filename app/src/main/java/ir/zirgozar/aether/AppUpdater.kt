@@ -19,9 +19,9 @@ object AppUpdater {
     fun getCurrentVersionName(context: Context): String {
         return try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-            pi.versionName ?: "11.6.0"
+            pi.versionName ?: "11.7.0"
         } catch (_: Throwable) {
-            "11.6.0"
+            "11.7.0"
         }
     }
 
@@ -36,7 +36,7 @@ object AppUpdater {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs * 3
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.6")
+        conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.7")
         return conn
     }
 

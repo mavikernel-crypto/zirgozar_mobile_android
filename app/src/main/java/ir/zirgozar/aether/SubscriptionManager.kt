@@ -19,7 +19,8 @@ data class SubSource(
     val name: String,
     val url: String,
     val nodeCount: Int = 0,
-    val lastUpdatedMs: Long = 0L
+    val lastUpdatedMs: Long = 0L,
+    val enabled: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -27,6 +28,7 @@ data class SubSource(
         put("url", url)
         put("nodeCount", nodeCount)
         put("lastUpdatedMs", lastUpdatedMs)
+        put("enabled", enabled)
     }
 
     companion object {
@@ -35,7 +37,8 @@ data class SubSource(
             name = j.optString("name", "اشتراک"),
             url = j.optString("url", ""),
             nodeCount = j.optInt("nodeCount", 0),
-            lastUpdatedMs = j.optLong("lastUpdatedMs", 0L)
+            lastUpdatedMs = j.optLong("lastUpdatedMs", 0L),
+            enabled = j.optBoolean("enabled", true)
         )
     }
 }
@@ -154,10 +157,87 @@ object SubscriptionManager {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("nodes", arr.toString()).apply()
     }
 
+    private const val AETHER_BUILTIN_SUB_ID = "aether_builtin"
+
+    fun ensureBuiltinAetherNodes(context: Context) {
+        val nodes = loadNodes(context)
+        val hasBuiltin = nodes.any { it.subId == AETHER_BUILTIN_SUB_ID }
+        if (!hasBuiltin) {
+            val psiNode = ProxyNode(
+                id = "aether_psi_de",
+                subId = AETHER_BUILTIN_SUB_ID,
+                name = "Aether + سایفون (آلمان DE)",
+                flag = "🇩🇪",
+                proto = "AETHER+PSI",
+                host = "162.159.198.231",
+                port = 443,
+                link = AetherConfig.DEFAULT_ZIRGOZAR_LINK
+            )
+            val directNode = ProxyNode(
+                id = "aether_direct_warp",
+                subId = AETHER_BUILTIN_SUB_ID,
+                name = "Aether آزاد (بدون سایفون)",
+                flag = "🛡️",
+                proto = "AETHER",
+                host = "162.159.198.231",
+                port = 443,
+                link = "aether://162.159.198.231:443?protocol=masque&scan=balanced&ip=both&transport=h2&sni=chatgpt.com&psiphon=off#Aether-Direct"
+            )
+            nodes.add(0, directNode)
+            nodes.add(0, psiNode)
+            saveNodes(context, nodes)
+        }
+    }
+
+    fun saveCurrentAetherAsNode(context: Context): ProxyNode {
+        val cfg = AetherConfig.load(context)
+        val link = cfg.toShareLink()
+        val hasPsi = cfg.psiphon.isNotBlank() && cfg.psiphon != "off"
+        val label = if (hasPsi) {
+            "Aether + سایفون (${cfg.region.ifBlank { "Auto" }}) • ${cfg.remark.ifBlank { "سفارشی" }}"
+        } else {
+            "Aether آزاد (${cfg.protocol.uppercase()}) • ${cfg.remark.ifBlank { "سفارشی" }}"
+        }
+        val flag = if (hasPsi) detectFlag(cfg.region) else "🛡️"
+        val host = cfg.peer.substringBeforeLast(":").ifBlank { "162.159.198.231" }
+        val port = cfg.peer.substringAfterLast(":").toIntOrNull() ?: 443
+        val node = ProxyNode(
+            id = "aether_" + UUID.randomUUID().toString().take(8),
+            subId = AETHER_BUILTIN_SUB_ID,
+            name = label,
+            flag = flag,
+            proto = if (hasPsi) "AETHER+PSI" else "AETHER",
+            host = host,
+            port = port,
+            link = link
+        )
+        val nodes = loadNodes(context)
+        nodes.removeAll { it.link == link }
+        nodes.add(0, node)
+        saveNodes(context, nodes)
+        return node
+    }
+
+    fun loadActiveNodes(context: Context): MutableList<ProxyNode> {
+        ensureBuiltinAetherNodes(context)
+        val disabledSubIds = loadSources(context).filter { !it.enabled }.map { it.id }.toSet()
+        return loadNodes(context).filter { it.subId !in disabledSubIds }.toMutableList()
+    }
+
+    fun toggleSubscriptionEnabled(context: Context, subId: String, enabled: Boolean): Boolean {
+        val sources = loadSources(context)
+        val idx = sources.indexOfFirst { it.id == subId }
+        if (idx < 0) return false
+        sources[idx] = sources[idx].copy(enabled = enabled)
+        saveSources(context, sources)
+        return true
+    }
+
     fun getStateJson(context: Context): String {
         val sources = loadSources(context)
-        val nodes = loadNodes(context)
-        val activeLink = AetherConfig.load(context).customNodeLink
+        val nodes = loadActiveNodes(context)
+        val cfg = AetherConfig.load(context)
+        val activeLink = if (cfg.activeEngine == "aether") cfg.toShareLink() else cfg.customNodeLink
         return JSONObject().apply {
             put("sources", JSONArray().apply { sources.forEach { put(it.toJson()) } })
             put("nodes", JSONArray().apply { nodes.forEach { put(it.toJson()) } })
@@ -185,13 +265,14 @@ object SubscriptionManager {
         val idx = sources.indexOfFirst { it.id == subId }
         if (idx < 0) return Pair(false, "اشتراک یافت نشد.")
         val sub = sources[idx]
+        if (!sub.enabled) return Pair(false, "این اشتراک غیرفعال است؛ ابتدا کلید فعال‌سازی آن را روشن کنید.")
 
         return try {
             val conn = (URL(sub.url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.6")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.7")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -262,7 +343,7 @@ object SubscriptionManager {
     }
 
     fun pingAllNodes(context: Context): Int {
-        val nodes = loadNodes(context)
+        val nodes = loadActiveNodes(context)
         if (nodes.isEmpty()) return 0
         val pool = Executors.newFixedThreadPool(10)
         val tasks = nodes.map { node ->
@@ -271,7 +352,9 @@ object SubscriptionManager {
         val results = pool.invokeAll(tasks).map { it.get() }
         pool.shutdown()
         val sorted = results.sortedWith(compareBy({ it.pingMs <= 0 }, { if (it.pingMs <= 0) Int.MAX_VALUE else it.pingMs }))
-        saveNodes(context, sorted)
+        val disabledIds = loadSources(context).filter { !it.enabled }.map { it.id }.toSet()
+        val hiddenNodes = loadNodes(context).filter { it.subId in disabledIds }
+        saveNodes(context, sorted + hiddenNodes)
         return sorted.count { it.pingMs > 0 }
     }
 
@@ -327,7 +410,7 @@ object SubscriptionManager {
 
     // Two-stage Real-Delay Sift: Stage 1 TCP connect, Stage 2 TLS/socket stability double-check on top candidates
     fun realDelaySift(context: Context): Pair<Int, ProxyNode?> {
-        val nodes = loadNodes(context)
+        val nodes = loadActiveNodes(context)
         if (nodes.isEmpty()) return Pair(0, null)
         val pool = Executors.newFixedThreadPool(12)
         // Stage 1: fast TCP handshake
@@ -354,7 +437,9 @@ object SubscriptionManager {
                 restAlive +
                 verifiedTop.filter { it.pingMs <= 0 } +
                 dead
-        saveNodes(context, finalSorted)
+        val disabledIds = loadSources(context).filter { !it.enabled }.map { it.id }.toSet()
+        val hiddenNodes = loadNodes(context).filter { it.subId in disabledIds }
+        saveNodes(context, finalSorted + hiddenNodes)
         val best = finalSorted.firstOrNull { it.pingMs > 0 }
         if (best != null) activateNode(context, best.id)
         return Pair(finalSorted.count { it.pingMs > 0 }, best)
@@ -373,7 +458,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.6")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.7")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)
