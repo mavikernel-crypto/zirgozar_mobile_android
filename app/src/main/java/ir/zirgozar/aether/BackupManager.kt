@@ -69,6 +69,55 @@ object BackupManager {
         }
     }
 
+    fun exportBundleLink(context: Context): String {
+        val cfg = AetherConfig.load(context)
+        val traffic = TrafficManager.load(context)
+        val payload = JSONObject().apply {
+            put("v", 1)
+            put("c", JSONObject(cfg.toJson()))
+            put("t", traffic.toJson())
+        }.toString()
+        val b64 = Base64.encodeToString(payload.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return "zirgozar-bundle://$b64"
+    }
+
+    fun importBundleLink(context: Context, uri: String): Pair<Boolean, String> {
+        return try {
+            val b64 = uri.trim().removePrefix("zirgozar-bundle://").removePrefix("ZIRGOZAR-BUNDLE://")
+            val raw = String(Base64.decode(b64, Base64.URL_SAFE), Charsets.UTF_8)
+            val j = JSONObject(raw)
+            j.optJSONObject("c")?.let {
+                AetherConfig.save(context, AetherConfig.fromJson(it.toString()))
+            }
+            j.optJSONObject("t")?.let { tj ->
+                fun strList(key: String): List<String> {
+                    val arr = tj.optJSONArray(key) ?: return emptyList()
+                    return (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } }
+                }
+                val rulesArr = tj.optJSONArray("shuntRules") ?: JSONArray()
+                val rules = (0 until rulesArr.length()).mapNotNull { idx -> rulesArr.optJSONObject(idx)?.let { ShuntRule.fromJson(it) } }
+                TrafficManager.save(
+                    context,
+                    TrafficSettings(
+                        routeIr = tj.optBoolean("routeIr", true),
+                        blockAds = tj.optBoolean("blockAds", true),
+                        blockTorrent = tj.optBoolean("blockTorrent", true),
+                        blockQuic = tj.optString("blockQuic", "auto"),
+                        routeGames = tj.optBoolean("routeGames", false),
+                        gameDomains = strList("gameDomains"),
+                        directDomains = strList("directDomains"),
+                        directIps = strList("directIps"),
+                        geoSource = tj.optString("geoSource", "chocolate4u_lite"),
+                        shuntRules = rules
+                    )
+                )
+            }
+            Pair(true, "بسته یکپارچه زیرگذر (کانفیگ + قوانین مسیریابی) با موفقیت وارد شد!")
+        } catch (t: Throwable) {
+            Pair(false, "خطا در خواندن بسته یکپارچه QR: ${t.message}")
+        }
+    }
+
     fun exportAllJson(context: Context): String {
         val root = JSONObject().apply {
             put("app", "ZirgozarMobile")

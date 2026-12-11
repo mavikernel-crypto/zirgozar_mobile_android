@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v11.9 Apex</title>
+<title>زیرگذر موبایل — v12.1 Omega</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -268,7 +268,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v11.9 Apex • 4-Core Engine</span>
+        <span>v12.1 Omega • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -299,6 +299,7 @@ pre.log-box {
       <div class="meta-row">
         <span id="activePill" class="engine-badge">AETHER • MASQUE H2</span>
         <span id="uptimeText" class="timer-pill">00:00:00</span>
+        <span id="healthScorePill" class="timer-pill" style="display:none;border-color:rgba(16,185,129,0.45);color:#6ee7b7;">💚 سلامت: —</span>
       </div>
 
       <div id="exitIpBanner" class="lan-banner" style="background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.32);color:#bae6fd;"></div>
@@ -318,7 +319,10 @@ pre.log-box {
         <button class="action-pill" style="border-color:rgba(59,130,246,0.38);color:#93c5fd;" onclick="openTelegramProxy()"><span>✈️</span><span>پروکسی تلگرام</span></button>
       </div>
       <div id="aiUnlockGrid" style="display:none;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;"></div>
-      <button id="aiRotateBtn" class="btn" style="display:none;width:100%;margin-bottom:11px;border-color:rgba(245,158,11,0.45);color:#fcd34d;background:rgba(245,158,11,0.12);" onclick="rotateAiRegion()">🔄 تغییر خودکار کشور سایفون برای بازگشایی AI</button>
+      <div id="aiRotateRow" class="btn-row" style="display:none;margin-bottom:10px;">
+        <button id="aiRotateBtn" class="btn" style="border-color:rgba(245,158,11,0.45);color:#fcd34d;background:rgba(245,158,11,0.12);" onclick="rotateAiRegion()">🔄 تغییر کشور بعدی</button>
+        <button id="aiAutoFindBtn" class="btn" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;background:rgba(16,185,129,0.12);" onclick="startAutoFindAi()">🎯 یافتن خودکار بهترین کشور AI</button>
+      </div>
       <button id="leakTestBtn" class="action-pill" style="width:100%;margin-bottom:10px;border-color:rgba(16,185,129,0.35);color:#6ee7b7;" onclick="runLeakTest()"><span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span></button>
       <div id="leakTestGrid" style="display:none;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:11px;"></div>
 
@@ -398,6 +402,7 @@ pre.log-box {
         <div class="field">
           <label>اندپوینت / درگاه کلودفلر (با اسکن خودکار پر می‌شود)</label>
           <input id="peer" type="text" class="ltr" placeholder="خالی = انتخاب خودکار درگاه کلودفلر" onchange="saveForm()">
+          <button type="button" class="btn" style="width:100%;margin-top:6px;padding:7px;font-size:11.5px;border-color:rgba(56,189,248,0.35);color:#7dd3fc;" onclick="switchWarmEndpoint()">⚡ سوییچ فوری به اندپوینت رزرو (Warm Pool)</button>
         </div>
 
         <div class="grid-2">
@@ -697,6 +702,14 @@ pre.log-box {
         <label class="switch"><input id="smartSleep" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
       <div class="switch-row">
+        <div class="switch-info"><span>🪫 حالت فوق‌کم‌مصرف خودکار (Ultra-Eco)</span><small>در شارژ زیر ۲۰٪ نوتیفیکیشن زنده و ویجت را متوقف می‌کند</small></div>
+        <label class="switch"><input id="ultraEcoAuto" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div class="btn-row" style="margin-top:8px;margin-bottom:6px;">
+        <button type="button" class="btn" style="font-size:11.5px;border-color:rgba(244,63,94,0.4);color:#fda4af;" onclick="openKillSwitch()">🔒 میانبر Kill-Switch اندروید</button>
+        <button type="button" class="btn" style="font-size:11.5px;border-color:rgba(139,92,246,0.45);color:#c4b5fd;" onclick="shareBundleQr()">📦 QR بسته یکپارچه</button>
+      </div>
+      <div class="switch-row">
         <div class="switch-info"><span>👁️ ثبت زنده دامنه‌ها (Live Inspector)</span><small>خاموش = کمترین مصرف رم و باتری • هنگام عیب‌یابی روشن کنید</small></div>
         <label class="switch"><input id="liveInspector" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
@@ -779,6 +792,16 @@ pre.log-box {
 
   <!-- ==================== TAB 3: TRAFFIC & PER-APP SPLIT TUNNELING ==================== -->
   <div id="tab-traffic" class="tab-page">
+    <div class="card">
+      <h2 class="section-title">⚡ الگوهای آماده مسیریابی با یک کلیک (Routing Presets)</h2>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;">
+        <button class="btn" style="padding:10px 6px;font-size:11.5px;border-color:rgba(56,189,248,0.4);color:#7dd3fc;" onclick="applyTrafficPreset('gaming')">🎮 گیمینگ</button>
+        <button class="btn" style="padding:10px 6px;font-size:11.5px;border-color:rgba(16,185,129,0.4);color:#6ee7b7;" onclick="applyTrafficPreset('banking')">🏦 بانکی تضمینی</button>
+        <button class="btn" style="padding:10px 6px;font-size:11.5px;border-color:rgba(244,63,94,0.4);color:#fda4af;" onclick="applyTrafficPreset('adblock')">🚫 ضدتبلیغ سخت</button>
+      </div>
+      <button id="onlineAdBlockBtn" class="btn" style="width:100%;margin-top:8px;border-color:rgba(16,185,129,0.4);color:#6ee7b7;" onclick="updateOnlineAdBlock()">🛡️ آپدیت آنلاین لیست ضدتبلیغ و بدافزار (Rule-Set)</button>
+    </div>
+
     <div class="card">
       <div class="section-title">
         <span>📊 آمار مصرف ترافیک (روزانه و ماهانه)</span>
@@ -978,7 +1001,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۹ Apex (10/10) • طراحی توسط maviamin</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۲.۱ Omega (10/10) • طراحی توسط maviamin</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -1079,8 +1102,8 @@ window.__onAndroidEvent = function(event, data) {
         grid.appendChild(cell);
       });
       const hasFail = data.results.some(x => !x.ok);
-      const rotBtn = document.getElementById('aiRotateBtn');
-      if (rotBtn) rotBtn.style.display = 'block';
+      const rotRow = document.getElementById('aiRotateRow');
+      if (rotRow) rotRow.style.display = 'flex';
       showToast(hasFail ? 'برخی سرویس‌های AI محدودند؛ از دکمه تغییر کشور سایفون استفاده کنید' : 'عالی! تمام سرویس‌های AI و یوتیوب کاملاً باز هستند');
     }
   } else if (event === 'single_ping_done') {
@@ -1089,7 +1112,23 @@ window.__onAndroidEvent = function(event, data) {
     const n = (subState.nodes || []).find(x => x.id === id);
     if (n) n.pingMs = ms;
     renderNodes();
-    showToast(ms > 0 ? ('پینگ سرور: ' + ms + ' ms') : 'سرور پاسخ نداد (Timeout)');
+    showToast(ms > 0 ? ('پینگ واقعی سرور: ' + ms + ' ms') : 'سرور در تست واقعی پاسخ نداد');
+  } else if (event === 'ai_autofind_progress') {
+    const b = document.getElementById('aiAutoFindBtn');
+    if (b && data) b.textContent = '⏳ تست ' + data.region + ' (' + data.step + '/' + data.total + ')...';
+  } else if (event === 'ai_autofind_done') {
+    const b = document.getElementById('aiAutoFindBtn');
+    if (b) { b.disabled = false; b.textContent = '🎯 یافتن خودکار بهترین کشور AI'; }
+    if (data && data.message) showToast(data.message);
+    if (window.ZirgozarAndroid) {
+      const cfg = JSON.parse(ZirgozarAndroid.getConfig());
+      applyConfigToUi(cfg);
+    }
+  } else if (event === 'adblock_updated') {
+    const b = document.getElementById('onlineAdBlockBtn');
+    if (b) { b.disabled = false; b.textContent = '🛡️ آپدیت آنلاین لیست ضدتبلیغ و بدافزار (Rule-Set)'; }
+    if (data && data.message) showToast(data.message);
+    if (typeof loadTraffic === 'function') loadTraffic();
   } else if (event === 'leak_test_done') {
     const b = document.getElementById('leakTestBtn');
     if (b) { b.disabled = false; b.innerHTML = '<span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span>'; }
@@ -1314,6 +1353,7 @@ function getFormPayload() {
     aiMode: document.getElementById('aiMode').checked,
     liveInspector: document.getElementById('liveInspector').checked,
     smartSleep: document.getElementById('smartSleep').checked,
+    ultraEcoAuto: document.getElementById('ultraEcoAuto').checked,
     dailyDataCapMb: parseInt(document.getElementById('dailyDataCapMb').value || '0', 10) || 0,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
@@ -1346,6 +1386,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('aiMode').checked = cfg.aiMode !== false;
   document.getElementById('liveInspector').checked = !!cfg.liveInspector;
   document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
+  document.getElementById('ultraEcoAuto').checked = cfg.ultraEcoAuto !== false;
   document.getElementById('dailyDataCapMb').value = String(cfg.dailyDataCapMb || 0);
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
@@ -1460,6 +1501,49 @@ function rotateAiRegion() {
     const cfg = JSON.parse(raw);
     applyConfigToUi(cfg);
     showToast('کشور سایفون به ' + (cfg.region || 'AUTO') + ' تغییر کرد و اتصال در حال تازه‌سازی است...');
+  }
+}
+function startAutoFindAi() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('aiAutoFindBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ شروع جستجوی کشور سبز...'; }
+  ZirgozarAndroid.autoFindCleanAiRegionAsync();
+}
+function applyTrafficPreset(preset) {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.applyRoutingPreset(preset);
+  if (raw) {
+    const res = JSON.parse(raw);
+    showToast(res.message || 'الگو اعمال شد');
+    if (typeof loadTraffic === 'function') loadTraffic();
+  }
+}
+function switchWarmEndpoint() {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.rotateWarmEndpoint();
+  if (raw) {
+    const cfg = JSON.parse(raw);
+    applyConfigToUi(cfg);
+    showToast('اندپوینت رزرو اعمال شد: ' + (cfg.peer || ''));
+  }
+}
+function openKillSwitch() {
+  if (!window.ZirgozarAndroid) return;
+  showToast('در صفحه بازشده، زیرگذر را انتخاب و Always-on VPN + Block connections without VPN را روشن کنید');
+  ZirgozarAndroid.openSystemVpnSettings();
+}
+function updateOnlineAdBlock() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('onlineAdBlockBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال دریافت لیست ضدتبلیغ...'; }
+  ZirgozarAndroid.updateOnlineAdBlockAsync();
+}
+function shareBundleQr() {
+  if (!window.ZirgozarAndroid) return;
+  const bundle = ZirgozarAndroid.getBundleQrLink();
+  if (bundle) {
+    ZirgozarAndroid.copyText(bundle);
+    showToast('لینک بسته یکپارچه (کانفیگ + قوانین) کپی شد! می‌توانید روی گوشی دوم ایمپورت کنید.');
   }
 }
 function runLeakTest() {
@@ -1764,7 +1848,7 @@ function buildNodeRow(n) {
     </div>
     <span class="proto-tag">${esc(n.proto)}</span>
     ${pingHtml}
-    <button type="button" class="sping-btn" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:3px 6px;font-size:12px;cursor:pointer;color:#7dd3fc;line-height:1;" title="پینگ تکی همین سرور">📶</button>`;
+    <button type="button" class="sping-btn" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:3px 6px;font-size:12px;cursor:pointer;color:#7dd3fc;line-height:1;" title="تست پینگ واقعی همین سرور">📶</button>`;
   row.querySelector('.pin-btn').onclick = (ev) => togglePinNode(ev, n.id);
   row.querySelector('.sping-btn').onclick = (ev) => pingSingleNode(ev, n.id, ev.currentTarget);
   row.onclick = () => chooseNode(n.id);
@@ -2082,6 +2166,23 @@ function pollStatus() {
 
     txt.textContent = st.message || 'آماده اتصال به شبکه آزاد';
     document.getElementById('uptimeText').textContent = formatDuration(st.uptimeSec);
+  const hp = document.getElementById('healthScorePill');
+  if (hp) {
+    if (st.status === 'CONNECTED') {
+      let score = 50;
+      if (!st.isPaused) score += 10;
+      if (st.exitIpInfo) score += 15;
+      if (document.getElementById('dnsMode') && document.getElementById('dnsMode').value !== 'plain') score += 10;
+      if (document.getElementById('ipv6Protect') && document.getElementById('ipv6Protect').checked) score += 10;
+      if (st.lastPingMs > 0 && st.lastPingMs < 600) score += 5; else if (!st.isPaused) score += 3;
+      score = Math.min(100, score);
+      hp.style.display = 'inline-block';
+      hp.textContent = (score >= 85 ? '💚 سلامت: ' : '💛 سلامت: ') + score + '/100';
+      hp.style.color = score >= 85 ? '#6ee7b7' : '#fcd34d';
+    } else {
+      hp.style.display = 'none';
+    }
+  }
     document.getElementById('rxSpeed').textContent = formatBytes(st.rxSpeedBps) + '/s';
     document.getElementById('txSpeed').textContent = formatBytes(st.txSpeedBps) + '/s';
     document.getElementById('rxTotal').textContent = 'کل: ' + formatBytes(st.rxBytes);

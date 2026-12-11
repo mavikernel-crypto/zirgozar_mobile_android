@@ -128,6 +128,135 @@ object TrafficManager {
         }
     }
 
+    fun updateOnlineAdBlockList(context: Context): Pair<Boolean, String> {
+        val curatedFallback = listOf(
+            "doubleclick.net", "googlesyndication.com", "google-analytics.com", "googleadservices.com",
+            "pagead2.googlesyndication.com", "adservice.google.com", "connect.facebook.net", "an.facebook.com",
+            "ads.twitter.com", "analytics.tiktok.com", "appmetrica.yandex.com", "mc.yandex.ru",
+            "yektanet.com", "tapsell.ir", "adivery.com", "sabavision.com", "mediaad.org", "najva.com",
+            "pushe.co", "magnetadservices.com", "taboola.com", "outbrain.com", "criteo.com", "scorecardresearch.com"
+        )
+        return try {
+            val url = java.net.URL("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt")
+            val conn = if (VpnStateStore.status == "CONNECTED" && !VpnStateStore.isPaused) {
+                url.openConnection(java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))) as java.net.HttpURLConnection
+            } else {
+                url.openConnection() as java.net.HttpURLConnection
+            }
+            conn.connectTimeout = 12000
+            conn.readTimeout = 18000
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.1")
+            val fetched = mutableListOf<String>()
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader().useLines { lines ->
+                    for (raw in lines) {
+                        val l = raw.trim().lowercase()
+                        if (l.isEmpty() || l.startsWith("#") || !l.contains(".")) continue
+                        fetched.add(l)
+                        if (fetched.size >= 450) break
+                    }
+                }
+            }
+            conn.disconnect()
+            val finalDoms = (curatedFallback + fetched).distinct()
+            val cur = load(context)
+            val rule = ShuntRule(
+                id = "preset_online_adblock",
+                name = "لیست آنلاین ضدتبلیغ و بدافزار (${finalDoms.size} دامنه)",
+                enabled = true,
+                action = "block",
+                domains = finalDoms,
+                ips = emptyList()
+            )
+            val updated = cur.copy(
+                blockAds = true,
+                shuntRules = cur.shuntRules.filter { it.id != "preset_online_adblock" } + rule
+            )
+            save(context, updated)
+            Pair(true, "لیست آنلاین ضدتبلیغ و بدافزار با ${finalDoms.size} دامنه به‌روزرسانی و فعال شد!")
+        } catch (_: Throwable) {
+            val cur = load(context)
+            val rule = ShuntRule(
+                id = "preset_online_adblock",
+                name = "لیست ضدتبلیغ و بدافزار داخلی (${curatedFallback.size} دامنه)",
+                enabled = true,
+                action = "block",
+                domains = curatedFallback,
+                ips = emptyList()
+            )
+            val updated = cur.copy(
+                blockAds = true,
+                shuntRules = cur.shuntRules.filter { it.id != "preset_online_adblock" } + rule
+            )
+            save(context, updated)
+            Pair(true, "لیست بهینه ضدتبلیغ (${curatedFallback.size} دامنه کلیدی) اعمال شد.")
+        }
+    }
+
+    fun applyPreset(context: Context, preset: String): Pair<TrafficSettings, String> {
+        val cur = load(context)
+        val updated = when (preset) {
+            "gaming" -> {
+                val gameDoms = (cur.gameDomains + listOf(
+                    "steampowered.com", "epicgames.com", "riotgames.com",
+                    "ea.com", "battle.net", "playstation.net", "xboxlive.com"
+                )).distinct()
+                cur.copy(
+                    routeIr = true,
+                    routeGames = true,
+                    blockAds = true,
+                    blockTorrent = true,
+                    blockQuic = "off",
+                    gameDomains = gameDoms
+                )
+            }
+            "banking" -> {
+                val bankDoms = (cur.directDomains + listOf(
+                    "shaparak.ir", "behpardakht.com", "sadadpsp.ir", "sep.ir",
+                    "bmi.ir", "bankmellat.ir", "tejaratbank.ir", "bsi.ir",
+                    "bpi.ir", "parsian-bank.ir", "samanpr.com", "asanpardakht.ir"
+                )).distinct()
+                cur.copy(
+                    routeIr = true,
+                    blockAds = true,
+                    blockTorrent = true,
+                    blockQuic = "auto",
+                    directDomains = bankDoms
+                )
+            }
+            "adblock" -> {
+                val adRule = ShuntRule(
+                    id = "preset_strict_adblock",
+                    name = "مسدودسازی سخت‌گیرانه تبلیغات و ردیاب‌ها",
+                    enabled = true,
+                    action = "block",
+                    domains = listOf(
+                        "doubleclick.net", "googlesyndication.com", "google-analytics.com",
+                        "facebook.net", "yektanet.com", "tapsell.ir", "adivery.com", "appmetrica.yandex.com"
+                    ),
+                    ips = emptyList()
+                )
+                val newRules = cur.shuntRules.filter { it.id != "preset_strict_adblock" } + adRule
+                cur.copy(
+                    routeIr = true,
+                    blockAds = true,
+                    blockTorrent = true,
+                    blockQuic = "auto",
+                    shuntRules = newRules
+                )
+            }
+            else -> cur
+        }
+        save(context, updated)
+        val msg = when (preset) {
+            "gaming" -> "الگوی 🎮 گیمینگ اعمال شد (کاهش پینگ و بازگشایی UDP بازی‌ها)"
+            "banking" -> "الگوی 🏦 بانکی تضمینی اعمال شد (عبور مستقیم تمام بانک‌ها و درگاه‌های ایران)"
+            "adblock" -> "الگوی 🚫 مسدودسازی سخت‌گیرانه تبلیغات و ردیاب‌ها فعال شد"
+            else -> "تنظیمات ترافیک ذخیره شد"
+        }
+        return Pair(updated, msg)
+    }
+
     fun save(context: Context, settings: TrafficSettings) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("settings_json", settings.toJson().toString())

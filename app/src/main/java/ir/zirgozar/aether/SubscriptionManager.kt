@@ -6,7 +6,10 @@ import android.os.SystemClock
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.ServerSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
@@ -285,7 +288,7 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.9")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.1")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -358,12 +361,98 @@ object SubscriptionManager {
         saveSources(context, loadSources(context).map { it.copy(nodeCount = 0) })
     }
 
+    private fun measureHttp204ViaSocks(socksPort: Int, timeoutMs: Int = 4000): Int {
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
+            val conn = (URL("https://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection).apply {
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                requestMethod = "GET"
+                useCaches = false
+            }
+            val code = conn.responseCode
+            conn.disconnect()
+            if (code == 204 || code == 200) (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1) else -1
+        } catch (_: Throwable) {
+            -1
+        }
+    }
+
+    private fun measureRealDelayViaTempXray(context: Context, node: ProxyNode): Int {
+        val outbound = TrafficManager.parseXrayOutbound(node.link) ?: return -1
+        val isPat = node.subId == PATTERNIHA_SUB_ID ||
+                node.link.contains("fm=", ignoreCase = true) ||
+                node.link.contains("security=none", ignoreCase = true)
+        val coreId = if (isPat) "patterniha" else "xray"
+        val bin = CoreManager.resolveBinary(context, coreId) ?: CoreManager.resolveBinary(context, "xray") ?: return -1
+
+        val freePort = try {
+            ServerSocket(0).use { it.localPort }
+        } catch (_: Throwable) {
+            return -1
+        }
+        val tmpCfg = File(context.cacheDir, "ping-real-$freePort.json")
+        var proc: Process? = null
+        return try {
+            val cfgJson = JSONObject().apply {
+                put("log", JSONObject().put("loglevel", "none"))
+                put("inbounds", JSONArray().put(JSONObject().apply {
+                    put("listen", "127.0.0.1")
+                    put("port", freePort)
+                    put("protocol", "socks")
+                    put("settings", JSONObject().put("auth", "noauth").put("udp", false))
+                }))
+                put("outbounds", JSONArray().put(outbound))
+            }
+            tmpCfg.writeText(cfgJson.toString())
+            proc = ProcessBuilder(listOf(bin.absolutePath, "run", "-c", tmpCfg.absolutePath)).apply {
+                directory(context.cacheDir)
+                redirectErrorStream(true)
+                environment()["GOMAXPROCS"] = "1"
+                environment()["GOMEMLIMIT"] = "16MiB"
+            }.start()
+
+            var opened = false
+            val startWait = SystemClock.elapsedRealtime()
+            while (SystemClock.elapsedRealtime() - startWait < 1500L && proc.isAlive) {
+                if (measureTcpPing("127.0.0.1", freePort, 150) > 0) {
+                    opened = true
+                    break
+                }
+                try { Thread.sleep(80) } catch (_: Throwable) { break }
+            }
+            if (!opened) return -1
+            measureHttp204ViaSocks(freePort, 4000)
+        } catch (_: Throwable) {
+            -1
+        } finally {
+            try { proc?.destroy(); if (proc != null && !proc.waitFor(400, java.util.concurrent.TimeUnit.MILLISECONDS)) proc.destroyForcibly() } catch (_: Throwable) {}
+            try { tmpCfg.delete() } catch (_: Throwable) {}
+        }
+    }
+
     fun pingSingleNode(context: Context, nodeId: String): Int {
         val nodes = loadNodes(context)
         val idx = nodes.indexOfFirst { it.id == nodeId }
         if (idx < 0) return -1
         val node = nodes[idx]
-        val ms = measureTcpPing(node.host, node.port)
+        val cfg = AetherConfig.load(context)
+        val isActiveNow = VpnStateStore.status == "CONNECTED" && !VpnStateStore.isPaused &&
+                ((cfg.activeEngine == "aether" && node.link == cfg.toShareLink()) || cfg.customNodeLink == node.link)
+
+        val ms = when {
+            isActiveNow -> measureHttp204ViaSocks(ZirgozarVpnService.XRAY_SOCKS_PORT, 4000)
+            node.proto in setOf("VLESS", "VMESS", "TROJAN", "SS") -> {
+                val realMs = measureRealDelayViaTempXray(context, node)
+                if (realMs > 0) realMs else measureTcpPing(node.host, node.port)
+            }
+            else -> {
+                val p1 = measureTcpPing(node.host, node.port)
+                val p2 = if (p1 > 0) measureTcpPing(node.host, node.port) else -1
+                if (p1 > 0 && p2 > 0) (p1 + p2) / 2 else p1
+            }
+        }
         nodes[idx] = node.copy(pingMs = ms)
         saveNodes(context, nodes)
         return ms
@@ -491,7 +580,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.9")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.1")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)

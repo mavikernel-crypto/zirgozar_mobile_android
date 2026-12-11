@@ -12,6 +12,7 @@ import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import android.net.VpnService
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
@@ -369,6 +370,10 @@ class ZirgozarVpnService : VpnService() {
                 var elapsedSec = 0L
                 var lastUsageFlushSec = 0L
                 var lastWidgetSyncSec = 0L
+                var lastNotifSyncSec = 0L
+                var lastBatteryCheckSec = -60L
+                var ultraEcoActive = false
+                if (cfg.activeEngine == "aether" && cfg.peer.isNotBlank()) EndpointScanner.recordWarmEndpoint(this, cfg.peer)
                 var lastWatchdogSec = 0L
                 var failStreak = 0
                 autoSlept = false
@@ -433,8 +438,32 @@ class ZirgozarVpnService : VpnService() {
                             sendDataCapAlertNotification(cfg.dailyDataCapMb)
                         }
                     }
+                    // Ultra-Eco Battery Saver check every 60s (zero BroadcastReceiver overhead)
+                    if (cfg.ultraEcoAuto && elapsedSec - lastBatteryCheckSec >= 60L) {
+                        lastBatteryCheckSec = elapsedSec
+                        val bm = getSystemService(BATTERY_SERVICE) as? BatteryManager
+                        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+                        val charging = bm?.isCharging ?: false
+                        val nowUltra = !charging && pct in 1..20
+                        if (nowUltra != ultraEcoActive) {
+                            ultraEcoActive = nowUltra
+                            if (ultraEcoActive) {
+                                VpnStateStore.appendLog("[Ultra-Eco] باتری زیر ۲۰٪ ($pct٪) — حالت فوق‌کم‌مصرف فعال شد.")
+                                updateNotification("متصل (حالت فوق‌کم‌مصرف باتری)")
+                            } else {
+                                VpnStateStore.appendLog("[Ultra-Eco] وضعیت باتری نرمال شد ($pct٪).")
+                            }
+                        }
+                    }
+                    // Live speed in persistent notification ONLY when screen is ON & NOT in Ultra-Eco mode
+                    if (isScreenOn && !ultraEcoActive && !VpnStateStore.isPaused && !VpnStateStore.isProxyOnly && elapsedSec - lastNotifSyncSec >= 3L) {
+                        val spTxt = "↓ ${fmtSpeedBps(VpnStateStore.rxSpeedBps)}  ↑ ${fmtSpeedBps(VpnStateStore.txSpeedBps)}"
+                        val exitTxt = if (VpnStateStore.exitIpInfo.isNotBlank()) " • ${VpnStateStore.exitIpInfo}" else ""
+                        updateNotification(spTxt + exitTxt)
+                        lastNotifSyncSec = elapsedSec
+                    }
                     // Update home widget ONLY when screen is ON (zero wasted renders while screen is off)
-                    if (isScreenOn && elapsedSec - lastWidgetSyncSec >= 15L) {
+                    if (isScreenOn && !ultraEcoActive && elapsedSec - lastWidgetSyncSec >= 15L) {
                         ZirgozarWidgetProvider.updateAllWidgets(this)
                         lastWidgetSyncSec = elapsedSec
                     }
@@ -722,6 +751,15 @@ class ZirgozarVpnService : VpnService() {
         } catch (_: Throwable) {}
     }
 
+    private fun fmtSpeedBps(bps: Long): String {
+        if (bps <= 0L) return "0 B/s"
+        val units = arrayOf("B/s", "KB/s", "MB/s", "GB/s")
+        var i = 0
+        var v = bps.toDouble()
+        while (v >= 1024.0 && i < units.lastIndex) { v /= 1024.0; i++ }
+        return if (i == 0) "${v.toInt()} B/s" else String.format(java.util.Locale.US, "%.1f %s", v, units[i])
+    }
+
     private fun buildNotification(text: String): Notification {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "سرویس تونل زیرگذر", NotificationManager.IMPORTANCE_LOW)
@@ -736,6 +774,7 @@ class ZirgozarVpnService : VpnService() {
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(openIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .build()
     }
 

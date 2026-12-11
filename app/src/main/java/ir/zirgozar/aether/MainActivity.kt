@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.os.SystemClock
 import android.webkit.JavascriptInterface
@@ -41,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private val bgExecutor = Executors.newCachedThreadPool()
     @Volatile private var pendingBackupPassword: String = ""
     @Volatile private var pendingEncryptedBackupJson: String = ""
+    private val autoFindAiRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -177,6 +179,10 @@ class MainActivity : AppCompatActivity() {
                     val (ok, msg) = SubscriptionManager.addAndFetchSubscription(applicationContext, sourceLabel, trimmed)
                     emitJsEvent("subs_updated", JSONObject().put("ok", ok).put("message", msg))
                 }
+            }
+            low.startsWith("zirgozar-bundle://") -> {
+                val (ok, msg) = BackupManager.importBundleLink(this, trimmed)
+                emitJsEvent("config_updated", JSONObject().put("message", msg))
             }
             low.startsWith("aether://") -> {
                 val parsed = AetherConfig.parseAetherUri(trimmed, cur)
@@ -419,6 +425,158 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             return updated.toJson()
+        }
+
+        @JavascriptInterface
+        fun cancelAutoFindAi() {
+            autoFindAiRunning.set(false)
+        }
+
+        @JavascriptInterface
+        fun autoFindCleanAiRegionAsync() {
+            if (!autoFindAiRunning.compareAndSet(false, true)) return
+            bgExecutor.execute {
+                val regions = listOf("DE", "NL", "US", "GB", "AT", "CA", "FR")
+                val cur = AetherConfig.load(applicationContext)
+                val startIdx = (regions.indexOf(cur.region.uppercase()) + 1) % regions.size
+                val ordered = (0 until regions.size).map { regions[(startIdx + it) % regions.size] }
+                var foundRegion = ""
+                try {
+                    for ((step, reg) in ordered.withIndex()) {
+                        if (!autoFindAiRunning.get()) {
+                            emitJsEvent("ai_autofind_done", JSONObject().put("ok", false).put("cancelled", true).put("message", "جستجوی خودکار کشور AI لغو شد."))
+                            return@execute
+                        }
+                        emitJsEvent("ai_autofind_progress", JSONObject().put("region", reg).put("step", step + 1).put("total", ordered.size))
+                        val updated = AetherConfig.load(applicationContext).copy(
+                            activeEngine = "aether",
+                            protocol = "masque",
+                            transport = "h2",
+                            sni = "chatgpt.com",
+                            psiphon = "chain",
+                            psiphonMode = "direct",
+                            region = reg,
+                            aiMode = true,
+                            perfProfile = "low"
+                        )
+                        AetherConfig.save(applicationContext, updated)
+                        runOnUiThread {
+                            ContextCompat.startForegroundService(
+                                this@MainActivity,
+                                Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                                    action = ZirgozarVpnService.ACTION_RECONNECT
+                                }
+                            )
+                        }
+                        val tWait = android.os.SystemClock.elapsedRealtime()
+                        Thread.sleep(2500L)
+                        while (autoFindAiRunning.get() && android.os.SystemClock.elapsedRealtime() - tWait < 14000L) {
+                            if (VpnStateStore.status == "CONNECTED" && VpnStateStore.exitIpInfo.isNotBlank()) break
+                            Thread.sleep(600L)
+                        }
+                        if (!autoFindAiRunning.get()) {
+                            emitJsEvent("ai_autofind_done", JSONObject().put("ok", false).put("cancelled", true).put("message", "جستجوی خودکار کشور AI لغو شد."))
+                            return@execute
+                        }
+                        if (VpnStateStore.status == "CONNECTED") {
+                            val check = AiUnlockChecker.runCheck()
+                            emitJsEvent("ai_unlock_done", check)
+                            val arr = check.optJSONArray("results")
+                            var aiOkCount = 0
+                            if (arr != null) {
+                                for (i in 0 until arr.length()) {
+                                    val o = arr.optJSONObject(i) ?: continue
+                                    val id = o.optString("id")
+                                    if (id in setOf("chatgpt", "gemini", "claude") && o.optBoolean("ok", false)) {
+                                        aiOkCount++
+                                    }
+                                }
+                            }
+                            if (aiOkCount >= 3) {
+                                foundRegion = reg
+                                break
+                            }
+                        }
+                    }
+                    if (foundRegion.isNotEmpty()) {
+                        emitJsEvent("ai_autofind_done", JSONObject()
+                            .put("ok", true)
+                            .put("region", foundRegion)
+                            .put("message", "بهترین کشور کاملاً سبز پیدا و قفل شد: $foundRegion"))
+                    } else {
+                        emitJsEvent("ai_autofind_done", JSONObject()
+                            .put("ok", false)
+                            .put("message", "همه کشورها تست شدند؛ آخرین نتیجه روی صفحه نمایش داده شد."))
+                    }
+                } catch (t: Throwable) {
+                    emitJsEvent("ai_autofind_done", JSONObject().put("ok", false).put("message", "خطا در جستجوی کشور AI: ${t.message}"))
+                } finally {
+                    autoFindAiRunning.set(false)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun applyRoutingPreset(preset: String): String {
+            val (updated, msg) = TrafficManager.applyPreset(this@MainActivity, preset)
+            return JSONObject().apply {
+                put("ok", true)
+                put("message", msg)
+                put("settings", updated.toJson())
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun rotateWarmEndpoint(): String {
+            val cur = AetherConfig.load(this@MainActivity)
+            val nextEp = EndpointScanner.rotateWarmEndpoint(this@MainActivity, cur.peer)
+            val updated = cur.copy(activeEngine = "aether", peer = nextEp)
+            AetherConfig.save(this@MainActivity, updated)
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_RECONNECT
+                        }
+                    )
+                }
+            }
+            return updated.toJson()
+        }
+
+        @JavascriptInterface
+        fun openSystemVpnSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Throwable) {
+                    emitJsEvent("toast", JSONObject().put("message", "تنظیمات VPN سیستم‌عامل در این دستگاه باز نشد."))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun updateOnlineAdBlockAsync() {
+            bgExecutor.execute {
+                val (ok, msg) = TrafficManager.updateOnlineAdBlockList(applicationContext)
+                emitJsEvent("adblock_updated", JSONObject().put("ok", ok).put("message", msg))
+            }
+        }
+
+        @JavascriptInterface
+        fun getBundleQrLink(): String {
+            return BackupManager.exportBundleLink(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Zirgozar", text))
+                } catch (_: Throwable) {}
+            }
         }
 
         @JavascriptInterface
