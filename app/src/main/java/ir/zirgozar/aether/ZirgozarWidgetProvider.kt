@@ -27,7 +27,8 @@ class ZirgozarWidgetProvider : AppWidgetProvider() {
                     action = ZirgozarVpnService.ACTION_STOP
                 })
             } else {
-                val prepare = VpnService.prepare(context)
+                val cfg = AetherConfig.load(context)
+                val prepare = if (cfg.proxyOnly) null else VpnService.prepare(context)
                 if (prepare != null) {
                     context.startActivity(Intent(context, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

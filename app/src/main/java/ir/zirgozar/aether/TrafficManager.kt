@@ -234,7 +234,7 @@ object TrafficManager {
             })
         }
         val foreignDns = when (appCfg.dnsMode) {
-            "doh" -> "https+local://1.1.1.1/dns-query"
+            "doh" -> "https://1.1.1.1/dns-query"
             "dot" -> "tls://8.8.8.8"
             else -> "8.8.8.8"
         }

@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import android.net.VpnService
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
@@ -92,6 +93,14 @@ class ZirgozarVpnService : VpnService() {
         try { ContextCompat.registerReceiver(this, rx, filter, ContextCompat.RECEIVER_NOT_EXPORTED) } catch (_: Throwable) {}
     }
 
+    private fun startForegroundCompat(notif: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
@@ -109,7 +118,7 @@ class ZirgozarVpnService : VpnService() {
             ACTION_RECONNECT -> {
                 stopping.set(true)
                 cleanupResources(keepStatus = true)
-                startForeground(NOTIF_ID, buildNotification("در حال اتصال مجدد هوشمند..."))
+                startForegroundCompat(buildNotification("در حال اتصال مجدد هوشمند..."))
                 startVpn()
             }
             ACTION_START, null -> {
@@ -117,7 +126,7 @@ class ZirgozarVpnService : VpnService() {
                     return START_STICKY
                 }
                 EndpointScanner.cancelScan()
-                startForeground(NOTIF_ID, buildNotification("در حال راه‌اندازی هسته‌های زیرگذر..."))
+                startForegroundCompat(buildNotification("در حال راه‌اندازی هسته‌های زیرگذر..."))
                 startVpn()
             }
         }
@@ -355,6 +364,8 @@ class ZirgozarVpnService : VpnService() {
                 // 4. Screen-Aware Eco Telemetry + Smart Sleep Timer + Auto-Failover Watchdog
                 var prevRx = 0L
                 var prevTx = 0L
+                var baseRx = 0L
+                var baseTx = 0L
                 var elapsedSec = 0L
                 var lastUsageFlushSec = 0L
                 var lastWidgetSyncSec = 0L
@@ -370,8 +381,18 @@ class ZirgozarVpnService : VpnService() {
                             if (stats != null && stats.size >= 4) {
                                 val curTx = stats[1]
                                 val curRx = stats[3]
-                                val dTx = (curTx - prevTx).coerceAtLeast(0L)
-                                val dRx = (curRx - prevRx).coerceAtLeast(0L)
+                                val dTx = if (curTx < prevTx) {
+                                    baseTx += prevTx
+                                    curTx
+                                } else {
+                                    curTx - prevTx
+                                }
+                                val dRx = if (curRx < prevRx) {
+                                    baseRx += prevRx
+                                    curRx
+                                } else {
+                                    curRx - prevRx
+                                }
                                 VpnStateStore.txSpeedBps = dTx / stepSec
                                 VpnStateStore.rxSpeedBps = dRx / stepSec
                                 accTx += dTx
@@ -379,8 +400,8 @@ class ZirgozarVpnService : VpnService() {
                                 if (!isScreenOn) idleBytesSinceScreenOff += (dTx + dRx)
                                 prevTx = curTx
                                 prevRx = curRx
-                                VpnStateStore.txBytes = curTx
-                                VpnStateStore.rxBytes = curRx
+                                VpnStateStore.txBytes = baseTx + curTx
+                                VpnStateStore.rxBytes = baseRx + curRx
                             }
                         } catch (_: Throwable) {
                         }

@@ -25,7 +25,8 @@ class ZirgozarTileService : TileService() {
                 action = ZirgozarVpnService.ACTION_STOP
             })
         } else {
-            val prepareIntent = VpnService.prepare(this)
+            val cfg = AetherConfig.load(this)
+            val prepareIntent = if (cfg.proxyOnly) null else VpnService.prepare(this)
             if (prepareIntent != null) {
                 val launch = Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
