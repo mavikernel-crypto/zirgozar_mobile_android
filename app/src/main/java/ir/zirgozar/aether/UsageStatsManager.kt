@@ -41,6 +41,7 @@ object UsageStatsManager {
         sp.edit().putString("daily_json", root.toString()).apply()
     }
 
+    @Synchronized
     fun getAnalyticsJson(context: Context): String {
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = sp.getString("daily_json", "{}") ?: "{}"
@@ -115,6 +116,7 @@ object UsageStatsManager {
         return false
     }
 
+    @Synchronized
     fun clearStats(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }

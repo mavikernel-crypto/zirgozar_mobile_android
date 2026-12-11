@@ -256,6 +256,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        autoFindAiRunning.set(false)
         try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
         try { webView.destroy() } catch (_: Throwable) {}
         super.onDestroy()

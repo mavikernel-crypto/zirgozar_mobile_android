@@ -1115,8 +1115,9 @@ window.__onAndroidEvent = function(event, data) {
     showToast(ms > 0 ? ('پینگ واقعی سرور: ' + ms + ' ms') : 'سرور در تست واقعی پاسخ نداد');
   } else if (event === 'ai_autofind_progress') {
     const b = document.getElementById('aiAutoFindBtn');
-    if (b && data) b.textContent = '⏳ تست ' + data.region + ' (' + data.step + '/' + data.total + ')...';
+    if (b && data) b.textContent = '⏹ لغو • تست ' + data.region + ' (' + data.step + '/' + data.total + ')';
   } else if (event === 'ai_autofind_done') {
+    aiAutoFinding = false;
     const b = document.getElementById('aiAutoFindBtn');
     if (b) { b.disabled = false; b.textContent = '🎯 یافتن خودکار بهترین کشور AI'; }
     if (data && data.message) showToast(data.message);
@@ -1503,10 +1504,17 @@ function rotateAiRegion() {
     showToast('کشور سایفون به ' + (cfg.region || 'AUTO') + ' تغییر کرد و اتصال در حال تازه‌سازی است...');
   }
 }
+let aiAutoFinding = false;
 function startAutoFindAi() {
   if (!window.ZirgozarAndroid) return;
   const b = document.getElementById('aiAutoFindBtn');
-  if (b) { b.disabled = true; b.textContent = '⏳ شروع جستجوی کشور سبز...'; }
+  if (aiAutoFinding) {
+    ZirgozarAndroid.cancelAutoFindAi();
+    if (b) b.textContent = '⏳ در حال لغو...';
+    return;
+  }
+  aiAutoFinding = true;
+  if (b) b.textContent = '⏹ لغو جستجو (در حال شروع...)';
   ZirgozarAndroid.autoFindCleanAiRegionAsync();
 }
 function applyTrafficPreset(preset) {

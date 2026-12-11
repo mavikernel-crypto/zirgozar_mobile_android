@@ -462,11 +462,14 @@ object SubscriptionManager {
         val nodes = loadActiveNodes(context)
         if (nodes.isEmpty()) return 0
         val pool = Executors.newFixedThreadPool(10)
-        val tasks = nodes.map { node ->
-            Callable { node.copy(pingMs = measureTcpPing(node.host, node.port)) }
+        val results = try {
+            val tasks = nodes.map { node ->
+                Callable { node.copy(pingMs = measureTcpPing(node.host, node.port)) }
+            }
+            pool.invokeAll(tasks).map { it.get() }
+        } finally {
+            pool.shutdownNow()
         }
-        val results = pool.invokeAll(tasks).map { it.get() }
-        pool.shutdown()
         val sorted = results.sortedWith(compareBy({ it.pingMs <= 0 }, { if (it.pingMs <= 0) Int.MAX_VALUE else it.pingMs }))
         val disabledIds = loadSources(context).filter { !it.enabled }.map { it.id }.toSet()
         val hiddenNodes = loadNodes(context).filter { it.subId in disabledIds }
@@ -535,30 +538,33 @@ object SubscriptionManager {
         val nodes = loadActiveNodes(context)
         if (nodes.isEmpty()) return Pair(0, null)
         val pool = Executors.newFixedThreadPool(12)
-        // Stage 1: fast TCP handshake
-        val stage1 = pool.invokeAll(nodes.map { node ->
-            Callable { node.copy(pingMs = measureTcpPing(node.host, node.port)) }
-        }).map { it.get() }
-        val alive = stage1.filter { it.pingMs > 0 }.sortedBy { it.pingMs }
-        val dead = stage1.filter { it.pingMs <= 0 }
+        val finalSorted = try {
+            // Stage 1: fast TCP handshake
+            val stage1 = pool.invokeAll(nodes.map { node ->
+                Callable { node.copy(pingMs = measureTcpPing(node.host, node.port)) }
+            }).map { it.get() }
+            val alive = stage1.filter { it.pingMs > 0 }.sortedBy { it.pingMs }
+            val dead = stage1.filter { it.pingMs <= 0 }
 
-        // Stage 2: verify top 12 responsive nodes with 2 consecutive probes and take average real delay
-        val top12 = alive.take(12)
-        val restAlive = alive.drop(12)
-        val verifiedTop = pool.invokeAll(top12.map { node ->
-            Callable {
-                val p1 = measureTcpPing(node.host, node.port)
-                val p2 = if (p1 > 0) measureTcpPing(node.host, node.port) else -1
-                val avg = if (p1 > 0 && p2 > 0) (p1 + p2) / 2 else -1
-                node.copy(pingMs = avg)
-            }
-        }).map { it.get() }
-        pool.shutdown()
+            // Stage 2: verify top 12 responsive nodes with 2 consecutive probes and take average real delay
+            val top12 = alive.take(12)
+            val restAlive = alive.drop(12)
+            val verifiedTop = pool.invokeAll(top12.map { node ->
+                Callable {
+                    val p1 = measureTcpPing(node.host, node.port)
+                    val p2 = if (p1 > 0) measureTcpPing(node.host, node.port) else -1
+                    val avg = if (p1 > 0 && p2 > 0) (p1 + p2) / 2 else -1
+                    node.copy(pingMs = avg)
+                }
+            }).map { it.get() }
 
-        val finalSorted = (verifiedTop.filter { it.pingMs > 0 }.sortedBy { it.pingMs }) +
-                restAlive +
-                verifiedTop.filter { it.pingMs <= 0 } +
-                dead
+            (verifiedTop.filter { it.pingMs > 0 }.sortedBy { it.pingMs }) +
+                    restAlive +
+                    verifiedTop.filter { it.pingMs <= 0 } +
+                    dead
+        } finally {
+            pool.shutdownNow()
+        }
         val disabledIds = loadSources(context).filter { !it.enabled }.map { it.id }.toSet()
         val hiddenNodes = loadNodes(context).filter { it.subId in disabledIds }
         saveNodes(context, finalSorted + hiddenNodes)
