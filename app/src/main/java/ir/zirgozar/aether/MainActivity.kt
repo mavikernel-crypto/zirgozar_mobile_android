@@ -546,6 +546,7 @@ class MainActivity : AppCompatActivity() {
             return try {
                 File(filesDir, "aether_state").listFiles()?.forEach { f ->
                     if (f.name.contains("lastconn")) f.delete()
+                    if (f.name.contains("psiphon")) f.deleteRecursively()
                 }
                 VpnStateStore.appendLog("[Zirgozar] کش آخرین درگاه‌های سالم پاک شد.")
                 true

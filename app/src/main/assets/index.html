@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v10.1 Final</title>
+<title>زیرگذر موبایل — v10.2 Psiphon</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -238,7 +238,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v10.1 Final • 4-Core Engine</span>
+        <span>v10.2 Psiphon • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -392,8 +392,68 @@ pre.log-box {
         <div class="grid-2">
           <div class="field">
             <label>دامنه پوشش (SNI)</label>
-            <input id="sni" type="text" class="ltr" value="openai.com" onchange="saveForm()">
+            <input id="sni" type="text" class="ltr" value="chatgpt.com" onchange="saveForm()">
           </div>
+          <div class="field">
+            <label>نسخه IP (اسکن و اتصال)</label>
+            <select id="ipMode" onchange="saveForm()">
+              <option value="both">هر دو (IPv4 + IPv6 — پیش‌فرض زیرگذر)</option>
+              <option value="v4">فقط IPv4</option>
+              <option value="v6">فقط IPv6</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>🛡️ سایفون داخل Aether (مخفی‌سازی مبدا)</label>
+            <select id="psiphon" onchange="saveForm()">
+              <option value="chain">داخل تونل WARP (Chain — پیش‌فرض)</option>
+              <option value="reverse">حامل تونل H2 (Reverse)</option>
+              <option value="only">فقط سایفون (Only)</option>
+              <option value="off">خاموش (Off)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>🌍 کشور خروجی سایفون (Region)</label>
+            <select id="region" onchange="saveForm()">
+              <option value="DE">🇩🇪 آلمان (DE — پیش‌فرض)</option>
+              <option value="NL">🇳🇱 هلند (NL)</option>
+              <option value="US">🇺🇸 آمریکا (US)</option>
+              <option value="GB">🇬🇧 انگلیس (GB)</option>
+              <option value="AT">🇦🇹 اتریش (AT)</option>
+              <option value="FR">🇫🇷 فرانسه (FR)</option>
+              <option value="CH">🇨🇭 سوئیس (CH)</option>
+              <option value="SE">🇸🇪 سوئد (SE)</option>
+              <option value="CA">🇨🇦 کانادا (CA)</option>
+              <option value="SG">🇸🇬 سنگاپور (SG)</option>
+              <option value="JP">🇯🇵 ژاپن (JP)</option>
+              <option value="">🌐 خودکار (Auto)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>حالت اتصال سایفون (Psiphon Mode)</label>
+            <select id="psiphonMode" onchange="saveForm()">
+              <option value="direct">مستقیم (Direct — پیش‌فرض)</option>
+              <option value="auto">خودکار (Auto)</option>
+              <option value="cdn">شبکه CDN</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>🧅 شبکه تور (Tor — قابل ترکیب با سایفون)</label>
+            <select id="torMode" onchange="saveForm()">
+              <option value="off">خاموش (Off)</option>
+              <option value="chain">داخل تونل WARP (Chain)</option>
+              <option value="reverse">حامل تونل H2 (Reverse)</option>
+              <option value="only">فقط تور (Only)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
           <div class="field">
             <label>مبهم‌سازی (Noize)</label>
             <select id="noize" onchange="saveForm()">
@@ -404,6 +464,10 @@ pre.log-box {
               <option value="light">Light (سبک)</option>
               <option value="off">خاموش (Off)</option>
             </select>
+          </div>
+          <div class="field">
+            <label>نام پروفایل (Remark)</label>
+            <input id="remark" type="text" class="ltr" value="111111" onchange="saveForm()">
           </div>
         </div>
 
@@ -742,7 +806,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۰.۱ Final (10/10)</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۰.۲ (Aether + Psiphon/Tor)</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -946,7 +1010,9 @@ function updateActiveBadge() {
   else {
     const p = (document.getElementById('protocol').value || 'masque').toUpperCase();
     const t = (document.getElementById('transport').value || 'h2').toUpperCase();
-    pill.textContent = `AETHER • ${p} ${t}`;
+    const psi = document.getElementById('psiphon').value;
+    const reg = document.getElementById('region').value;
+    pill.textContent = (psi && psi !== 'off') ? `AETHER • PSIPHON (${reg || 'AUTO'})` : `AETHER • ${p} ${t}`;
   }
 }
 
@@ -961,7 +1027,12 @@ function getFormPayload() {
     protocol: document.getElementById('protocol').value,
     transport: document.getElementById('transport').value,
     scan: document.getElementById('scan').value,
-    ip: 'v4',
+    ip: document.getElementById('ipMode').value || 'both',
+    psiphon: document.getElementById('psiphon').value || 'off',
+    psiphonMode: document.getElementById('psiphonMode').value || 'direct',
+    region: document.getElementById('region').value || '',
+    tor: document.getElementById('torMode').value || 'off',
+    remark: document.getElementById('remark').value.trim() || '111111',
     noize: document.getElementById('noize').value,
     fragment: document.getElementById('fragment').checked,
     quickReconnect: document.getElementById('quickReconnect').checked,
@@ -996,7 +1067,13 @@ function applyConfigToUi(cfg) {
   document.getElementById('transport').value = cfg.transport || 'h2';
   document.getElementById('scan').value = cfg.scan || 'balanced';
   document.getElementById('fingerprint').value = cfg.fingerprint || 'firefox';
-  document.getElementById('sni').value = cfg.sni || 'openai.com';
+  document.getElementById('sni').value = cfg.sni || 'chatgpt.com';
+  document.getElementById('ipMode').value = cfg.ip || 'both';
+  document.getElementById('psiphon').value = cfg.psiphon || 'off';
+  document.getElementById('psiphonMode').value = cfg.psiphonMode || 'direct';
+  document.getElementById('region').value = cfg.region != null ? cfg.region : 'DE';
+  document.getElementById('torMode').value = cfg.tor || 'off';
+  document.getElementById('remark').value = cfg.remark || '111111';
   document.getElementById('noize').value = cfg.noize || 'firewall';
   document.getElementById('fragment').checked = !!cfg.fragment;
   document.getElementById('ech').checked = !!cfg.ech;
