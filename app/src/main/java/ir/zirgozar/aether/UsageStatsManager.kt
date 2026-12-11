@@ -91,6 +91,30 @@ object UsageStatsManager {
         }.toString()
     }
 
+    @Synchronized
+    fun getTodayTotalBytes(context: Context): Long {
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = sp.getString("daily_json", "{}") ?: "{}"
+        val root = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+        val entry = root.optJSONObject(todayKey()) ?: return 0L
+        return entry.optLong("rx", 0L) + entry.optLong("tx", 0L)
+    }
+
+    @Synchronized
+    fun shouldFireDailyCapAlert(context: Context, capMb: Int): Boolean {
+        if (capMb <= 0) return false
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val today = todayKey()
+        if (sp.getString("last_cap_alert_day", "") == today) return false
+        val totalBytes = getTodayTotalBytes(context)
+        val capBytes = capMb.toLong() * 1024L * 1024L
+        if (totalBytes >= capBytes) {
+            sp.edit().putString("last_cap_alert_day", today).apply()
+            return true
+        }
+        return false
+    }
+
     fun clearStats(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
@@ -103,7 +127,7 @@ object UsageStatsManager {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Zirgozar-Mobile/11.7")
+                setRequestProperty("User-Agent", "Zirgozar-Mobile/11.8")
             }
             if (conn.responseCode in 200..299) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -127,7 +151,7 @@ object UsageStatsManager {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Zirgozar-Mobile/11.7")
+                setRequestProperty("User-Agent", "Zirgozar-Mobile/11.8")
             }
             if (conn.responseCode !in 200..299) {
                 conn.disconnect()

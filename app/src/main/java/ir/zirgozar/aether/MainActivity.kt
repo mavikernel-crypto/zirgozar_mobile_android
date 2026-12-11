@@ -373,6 +373,42 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun toggleNodePin(nodeId: String): Boolean {
+            return SubscriptionManager.toggleNodePin(this@MainActivity, nodeId)
+        }
+
+        @JavascriptInterface
+        fun rotateAiPsiphonRegion(): String {
+            val regions = listOf("DE", "NL", "US", "GB", "AT", "CA", "FR")
+            val cur = AetherConfig.load(this@MainActivity)
+            val idx = regions.indexOf(cur.region.uppercase())
+            val nextRegion = regions[(idx + 1) % regions.size]
+            val updated = cur.copy(
+                activeEngine = "aether",
+                protocol = "masque",
+                transport = "h2",
+                sni = "chatgpt.com",
+                psiphon = "chain",
+                psiphonMode = "direct",
+                region = nextRegion,
+                aiMode = true,
+                perfProfile = "low"
+            )
+            AetherConfig.save(this@MainActivity, updated)
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_START
+                        }
+                    )
+                }
+            }
+            return updated.toJson()
+        }
+
+        @JavascriptInterface
         fun clearAllNodes(): Boolean {
             SubscriptionManager.clearAllNodes(this@MainActivity)
             return true

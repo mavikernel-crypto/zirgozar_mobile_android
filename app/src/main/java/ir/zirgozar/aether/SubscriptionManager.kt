@@ -52,7 +52,8 @@ data class ProxyNode(
     val host: String,
     val port: Int,
     val link: String,
-    val pingMs: Int = -1
+    val pingMs: Int = -1,
+    val pinned: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -64,6 +65,7 @@ data class ProxyNode(
         put("port", port)
         put("link", link)
         put("pingMs", pingMs)
+        put("pinned", pinned)
     }
 
     companion object {
@@ -76,7 +78,8 @@ data class ProxyNode(
             host = j.optString("host", ""),
             port = j.optInt("port", 443),
             link = j.optString("link", ""),
-            pingMs = j.optInt("pingMs", -1)
+            pingMs = j.optInt("pingMs", -1),
+            pinned = j.optBoolean("pinned", false)
         )
     }
 }
@@ -233,6 +236,16 @@ object SubscriptionManager {
         return true
     }
 
+    fun toggleNodePin(context: Context, nodeId: String): Boolean {
+        val nodes = loadNodes(context)
+        val idx = nodes.indexOfFirst { it.id == nodeId }
+        if (idx < 0) return false
+        val newPinned = !nodes[idx].pinned
+        nodes[idx] = nodes[idx].copy(pinned = newPinned)
+        saveNodes(context, nodes)
+        return newPinned
+    }
+
     fun getStateJson(context: Context): String {
         val sources = loadSources(context)
         val nodes = loadActiveNodes(context)
@@ -272,7 +285,7 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.7")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.8")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -281,8 +294,11 @@ object SubscriptionManager {
             val parsed = applyKeywordFilters(context, parseSubscriptionBody(sub.id, body))
             if (parsed.isEmpty()) return Pair(false, "هیچ سرور معتبری در این لینک اشتراک پیدا نشد.")
 
-            val allNodes = loadNodes(context).filter { it.subId != sub.id }.toMutableList()
-            allNodes.addAll(parsed)
+            val oldNodes = loadNodes(context)
+            val pinnedLinks = oldNodes.filter { it.subId == sub.id && it.pinned }.map { it.link }.toSet()
+            val mergedParsed = parsed.map { if (it.link in pinnedLinks) it.copy(pinned = true) else it }
+            val allNodes = oldNodes.filter { it.subId != sub.id }.toMutableList()
+            allNodes.addAll(mergedParsed)
             saveNodes(context, allNodes)
 
             sources[idx] = sub.copy(nodeCount = parsed.size, lastUpdatedMs = System.currentTimeMillis())
@@ -458,7 +474,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.7")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.8")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)

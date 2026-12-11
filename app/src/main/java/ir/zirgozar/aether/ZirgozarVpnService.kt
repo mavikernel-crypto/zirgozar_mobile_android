@@ -429,6 +429,9 @@ class ZirgozarVpnService : VpnService() {
                         UsageStatsManager.recordDelta(this, accRx, accTx)
                         accRx = 0L; accTx = 0L
                         lastUsageFlushSec = elapsedSec
+                        if (cfg.dailyDataCapMb > 0 && UsageStatsManager.shouldFireDailyCapAlert(this, cfg.dailyDataCapMb)) {
+                            sendDataCapAlertNotification(cfg.dailyDataCapMb)
+                        }
                     }
                     // Update home widget ONLY when screen is ON (zero wasted renders while screen is off)
                     if (isScreenOn && elapsedSec - lastWidgetSyncSec >= 15L) {
@@ -693,6 +696,30 @@ class ZirgozarVpnService : VpnService() {
         stopping.set(true)
         cleanupResources(keepStatus = false)
         super.onDestroy()
+    }
+
+    private fun sendDataCapAlertNotification(capMb: Int) {
+        try {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            val alertChannelId = "zirgozar_alerts_ch"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ch = NotificationChannel(alertChannelId, "هشدارهای مصرف زیرگذر", NotificationManager.IMPORTANCE_DEFAULT)
+                nm.createNotificationChannel(ch)
+            }
+            val openIntent = PendingIntent.getActivity(this, 102, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val capText = if (capMb >= 1024) "${capMb / 1024} گیگابایت" else "$capMb مگابایت"
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, alertChannelId)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+            val notif = builder
+                .setContentTitle("هشدار سقف مصرف روزانه زیرگذر")
+                .setContentText("مصرف امروز شما از سقف تعیین‌شده ($capText) عبور کرد.")
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentIntent(openIntent)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(1002, notif)
+            VpnStateStore.appendLog("[DataCap] هشدار: مصرف روزانه از سقف $capText عبور کرد.")
+        } catch (_: Throwable) {}
     }
 
     private fun buildNotification(text: String): Notification {

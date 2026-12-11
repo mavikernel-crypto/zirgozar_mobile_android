@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v11.7 Gold</title>
+<title>زیرگذر موبایل — v11.8 Ultimate</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -268,7 +268,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v11.7 Gold • 4-Core Engine</span>
+        <span>v11.8 Ultimate • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -317,7 +317,8 @@ pre.log-box {
         <button id="aiCheckBtn" class="action-pill" style="border-color:rgba(56,189,248,0.35);color:#bae6fd;" onclick="runAiUnlockCheck()"><span>🤖</span><span>سنجش هوش مصنوعی</span></button>
         <button class="action-pill" style="border-color:rgba(59,130,246,0.38);color:#93c5fd;" onclick="openTelegramProxy()"><span>✈️</span><span>پروکسی تلگرام</span></button>
       </div>
-      <div id="aiUnlockGrid" style="display:none;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:11px;"></div>
+      <div id="aiUnlockGrid" style="display:none;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;"></div>
+      <button id="aiRotateBtn" class="btn" style="display:none;width:100%;margin-bottom:11px;border-color:rgba(245,158,11,0.45);color:#fcd34d;background:rgba(245,158,11,0.12);" onclick="rotateAiRegion()">🔄 تغییر خودکار کشور سایفون برای بازگشایی AI</button>
 
       <div class="telemetry-grid">
         <div class="tele-box">
@@ -792,6 +793,17 @@ pre.log-box {
         </div>
       </div>
       <div id="usageChart" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:96px;padding:8px 6px 2px 6px;background:rgba(7,11,20,0.55);border:1px solid var(--border);border-radius:14px;"></div>
+      <div class="field" style="margin-top:10px;margin-bottom:0;">
+        <label>🔔 هشدار سقف مصرف روزانه (نوار اعلان)</label>
+        <select id="dailyDataCapMb" onchange="saveForm(true)">
+          <option value="0">خاموش (بدون هشدار)</option>
+          <option value="500">۵۰۰ مگابایت در روز</option>
+          <option value="1024">۱ گیگابایت در روز</option>
+          <option value="2048">۲ گیگابایت در روز</option>
+          <option value="5120">۵ گیگابایت در روز</option>
+          <option value="10240">۱۰ گیگابایت در روز</option>
+        </select>
+      </div>
     </div>
 
     <div class="card">
@@ -964,7 +976,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۷ Gold (10/10) • طراحی توسط maviamin</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۸ Ultimate (10/10) • طراحی توسط maviamin</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -1018,6 +1030,7 @@ let subState = { sources: [], nodes: [], activeLink: '' };
 let allInstalledApps = [];
 let pendingApkUrl = '';
 let lastLogVer = -1;
+let collapsedGroups = {};
 
 /* FIX BUG #2: Strict HTML escaping to prevent broken UI or XSS from special chars in server/app names */
 function esc(str) {
@@ -1063,7 +1076,10 @@ window.__onAndroidEvent = function(event, data) {
         cell.innerHTML = '<div style="font-size:12px;font-weight:800;color:' + (item.ok ? '#6ee7b7' : '#fda4af') + ';">' + (item.ok ? '✅ ' : '❌ ') + esc(item.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;direction:ltr;">' + esc(item.detail || '') + '</div>';
         grid.appendChild(cell);
       });
-      showToast('سنجش سلامت ChatGPT، Gemini، Claude و YouTube انجام شد');
+      const hasFail = data.results.some(x => !x.ok);
+      const rotBtn = document.getElementById('aiRotateBtn');
+      if (rotBtn) rotBtn.style.display = 'block';
+      showToast(hasFail ? 'برخی سرویس‌های AI محدودند؛ از دکمه تغییر کشور سایفون استفاده کنید' : 'عالی! تمام سرویس‌های AI و یوتیوب کاملاً باز هستند');
     }
   } else if (event === 'speed_done') {
     const b = document.getElementById('speedBtn');
@@ -1263,6 +1279,7 @@ function getFormPayload() {
     aiMode: document.getElementById('aiMode').checked,
     liveInspector: document.getElementById('liveInspector').checked,
     smartSleep: document.getElementById('smartSleep').checked,
+    dailyDataCapMb: parseInt(document.getElementById('dailyDataCapMb').value || '0', 10) || 0,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
     autoUpdate24h: document.getElementById('autoUpdate24h').checked
@@ -1294,6 +1311,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('aiMode').checked = cfg.aiMode !== false;
   document.getElementById('liveInspector').checked = !!cfg.liveInspector;
   document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
+  document.getElementById('dailyDataCapMb').value = String(cfg.dailyDataCapMb || 0);
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
   document.getElementById('transport').value = cfg.transport || 'h2';
@@ -1400,6 +1418,15 @@ function applyTheme(mode) {
 }
 function onThemeChange() { applyTheme(document.getElementById('themeMode').value); saveForm(true); }
 function activateAiMode() { if (!window.ZirgozarAndroid) return; const res = ZirgozarAndroid.applyAiModePreset(); if (res) { applyConfigToUi(JSON.parse(res)); showToast('حالت ویژه هوش مصنوعی (Aether + Psiphon DE) فعال شد!'); } }
+function rotateAiRegion() {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.rotateAiPsiphonRegion();
+  if (raw) {
+    const cfg = JSON.parse(raw);
+    applyConfigToUi(cfg);
+    showToast('کشور سایفون به ' + (cfg.region || 'AUTO') + ' تغییر کرد و اتصال در حال تازه‌سازی است...');
+  }
+}
 function runAiUnlockCheck() {
   if (!window.ZirgozarAndroid) return;
   const b = document.getElementById('aiCheckBtn');
@@ -1660,6 +1687,36 @@ function refreshSub(subId) { showToast('در حال به‌روزرسانی اش
 function deleteSub(subId) { ZirgozarAndroid.deleteSubscription(subId); showToast('اشتراک حذف شد'); loadSubs(); }
 function clearNodes() { ZirgozarAndroid.clearAllNodes(); showToast('لیست سرورها پاک شد'); loadSubs(); }
 
+function togglePinNode(ev, nodeId) {
+  ev.stopPropagation();
+  if (!window.ZirgozarAndroid) return;
+  const pinned = ZirgozarAndroid.toggleNodePin(nodeId);
+  showToast(pinned ? 'سرور در بخش پین‌شده‌ها ذخیره شد ⭐' : 'سرور از پین‌شده‌ها خارج شد');
+  loadSubs();
+}
+
+function buildNodeRow(n) {
+  const isActive = subState.activeLink && subState.activeLink === n.link;
+  let pingHtml = '<span class="ping-tag">—</span>';
+  if (n.pingMs > 0) {
+    const cls = n.pingMs < 450 ? 'ping-good' : (n.pingMs < 1100 ? 'ping-mid' : 'ping-bad');
+    pingHtml = `<span class="ping-tag ${cls}">${Number(n.pingMs)} ms</span>`;
+  }
+  const row = document.createElement('div');
+  row.className = 'node-item' + (isActive ? ' active-node' : '');
+  row.innerHTML = `
+    <button type="button" class="pin-btn" style="background:none;border:none;font-size:16px;padding:2px 4px;cursor:pointer;line-height:1;color:${n.pinned ? '#fbbf24' : 'var(--muted)'};" title="پین کردن سرور">${n.pinned ? '⭐' : '☆'}</button>
+    <div class="node-meta">
+      <div class="node-name">${isActive ? '✅ ' : ''}${esc(n.flag || '🌐')} ${esc(n.name)}</div>
+      <div class="node-sub">${esc(n.host)}:${Number(n.port)}</div>
+    </div>
+    <span class="proto-tag">${esc(n.proto)}</span>
+    ${pingHtml}`;
+  row.querySelector('.pin-btn').onclick = (ev) => togglePinNode(ev, n.id);
+  row.onclick = () => chooseNode(n.id);
+  return row;
+}
+
 function renderNodes() {
   const list = subState.nodes || [];
   document.getElementById('nodeCountBadge').textContent = list.length;
@@ -1671,24 +1728,41 @@ function renderNodes() {
     box.innerHTML = '<p style="font-size:12px;color:var(--muted);text-align:center;">سروری یافت نشد.</p>';
     return;
   }
+
+  const srcNameMap = {};
+  (subState.sources || []).forEach(s => { srcNameMap[s.id] = s.name; });
+
+  const groups = [];
+  const pinnedNodes = filtered.filter(n => !!n.pinned);
+  if (pinnedNodes.length) {
+    groups.push({ key: '__pinned__', title: '⭐ سرورهای پین‌شده (محبوب)', items: pinnedNodes });
+  }
+
+  const bySub = {};
+  const subOrder = [];
   filtered.forEach(n => {
-    const isActive = subState.activeLink && subState.activeLink === n.link;
-    let pingHtml = '<span class="ping-tag">—</span>';
-    if (n.pingMs > 0) {
-      const cls = n.pingMs < 450 ? 'ping-good' : (n.pingMs < 1100 ? 'ping-mid' : 'ping-bad');
-      pingHtml = `<span class="ping-tag ${cls}">${Number(n.pingMs)} ms</span>`;
+    const sid = n.subId || 'manual';
+    if (!bySub[sid]) { bySub[sid] = []; subOrder.push(sid); }
+    bySub[sid].push(n);
+  });
+
+  subOrder.forEach(sid => {
+    let title = srcNameMap[sid] || '📥 سرورهای دستی / سایر';
+    if (sid === 'aether_builtin') title = '🛡️ پروفایل‌های داخلی Aether';
+    else if (sid === 'patterniha_free') title = '🔥 اکانت‌های رایگان پترنیها';
+    groups.push({ key: sid, title: title, items: bySub[sid] });
+  });
+
+  groups.forEach(g => {
+    const isCollapsed = !!collapsedGroups[g.key] && !q;
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:7px 10px;margin:8px 0 5px 0;background:rgba(30,41,59,0.72);border:1px solid var(--border);border-radius:11px;cursor:pointer;user-select:none;';
+    hdr.innerHTML = `<span style="font-size:12px;font-weight:800;color:#e2e8f0;">${isCollapsed ? '▸ ' : '▾ '}${esc(g.title)}</span><span class="engine-badge">${g.items.length}</span>`;
+    hdr.onclick = () => { collapsedGroups[g.key] = !collapsedGroups[g.key]; renderNodes(); };
+    box.appendChild(hdr);
+    if (!isCollapsed) {
+      g.items.forEach(n => box.appendChild(buildNodeRow(n)));
     }
-    const row = document.createElement('div');
-    row.className = 'node-item' + (isActive ? ' active-node' : '');
-    row.innerHTML = `
-      <div class="node-meta">
-        <div class="node-name">${isActive ? '✅ ' : ''}${esc(n.flag || '🌐')} ${esc(n.name)}</div>
-        <div class="node-sub">${esc(n.host)}:${Number(n.port)}</div>
-      </div>
-      <span class="proto-tag">${esc(n.proto)}</span>
-      ${pingHtml}`;
-    row.onclick = () => chooseNode(n.id);
-    box.appendChild(row);
   });
 }
 
