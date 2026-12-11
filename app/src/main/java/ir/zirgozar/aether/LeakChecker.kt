@@ -97,7 +97,7 @@ object LeakChecker {
             val body = if (code in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else ""
             conn.disconnect()
             val ms = (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
-            val hasAnswer = body.contains(""Answer"") && code in 200..299
+            val hasAnswer = body.contains("\"Answer\"") && code in 200..299
             val encrypted = dnsMode == "doh" || dnsMode == "dot"
             val ok = useProxy && hasAnswer && encrypted
             JSONObject().apply {
