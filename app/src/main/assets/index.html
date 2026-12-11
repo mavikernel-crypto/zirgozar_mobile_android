@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v12.1 Omega</title>
+<title>زیرگذر موبایل — v12.2 Hyperion</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -268,7 +268,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v12.1 Omega • 4-Core Engine</span>
+        <span>v12.2 Hyperion • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -303,6 +303,17 @@ pre.log-box {
       </div>
 
       <div id="exitIpBanner" class="lan-banner" style="background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.32);color:#bae6fd;"></div>
+      <div id="routeVisualizer" style="display:none;margin:8px 0 10px 0;padding:8px 10px;background:rgba(7,11,20,0.68);border:1px solid var(--border);border-radius:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:#cbd5e1;direction:ltr;">
+          <span style="text-align:center;">📱<br><small>شما (IR)</small></span>
+          <span style="color:#38bdf8;font-weight:800;">──▶</span>
+          <span style="text-align:center;">🛡️<br><small id="rvCore">Core</small></span>
+          <span style="color:#10b981;font-weight:800;">──▶</span>
+          <span style="text-align:center;">🌍<br><small id="rvExit">Exit</small></span>
+          <span style="color:#a78bfa;font-weight:800;">──▶</span>
+          <span style="text-align:center;">🌐<br><small>آزاد</small></span>
+        </div>
+      </div>
       <div id="lanBanner" class="lan-banner"></div>
 
       <div class="hero-actions">
@@ -325,6 +336,12 @@ pre.log-box {
       </div>
       <button id="leakTestBtn" class="action-pill" style="width:100%;margin-bottom:10px;border-color:rgba(16,185,129,0.35);color:#6ee7b7;" onclick="runLeakTest()"><span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span></button>
       <div id="leakTestGrid" style="display:none;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:11px;"></div>
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button id="streamCheckBtn" class="btn" style="font-size:11.5px;border-color:rgba(139,92,246,0.4);color:#c4b5fd;" onclick="runStreamCheck()">🎬 تست استریم و مالی</button>
+        <button id="sslGeoBtn" class="btn" style="font-size:11.5px;border-color:rgba(245,158,11,0.4);color:#fcd34d;" onclick="runSslGeoGuard()">🔐 بررسی SSL و Geo-IP</button>
+      </div>
+      <div id="streamCheckGrid" style="display:none;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:9px;"></div>
+      <div id="sslGeoBox" style="display:none;padding:8px 10px;margin-bottom:10px;background:rgba(7,11,20,0.68);border:1px solid var(--border);border-radius:12px;font-size:11px;line-height:1.7;"></div>
 
       <div class="telemetry-grid">
         <div class="tele-box">
@@ -403,6 +420,10 @@ pre.log-box {
           <label>اندپوینت / درگاه کلودفلر (با اسکن خودکار پر می‌شود)</label>
           <input id="peer" type="text" class="ltr" placeholder="خالی = انتخاب خودکار درگاه کلودفلر" onchange="saveForm()">
           <button type="button" class="btn" style="width:100%;margin-top:6px;padding:7px;font-size:11.5px;border-color:rgba(56,189,248,0.35);color:#7dd3fc;" onclick="switchWarmEndpoint()">⚡ سوییچ فوری به اندپوینت رزرو (Warm Pool)</button>
+          <div class="btn-row" style="margin-top:6px;">
+            <button type="button" class="btn" style="padding:7px;font-size:11px;border-color:rgba(16,185,129,0.35);color:#6ee7b7;" onclick="rotateSmartSni()">🔄 چرخش هوشمند SNI</button>
+            <button id="fragTunerBtn" type="button" class="btn" style="padding:7px;font-size:11px;border-color:rgba(245,158,11,0.35);color:#fcd34d;" onclick="runFragTuner()">🎛️ تنظیم خودکار Fragment</button>
+          </div>
         </div>
 
         <div class="grid-2">
@@ -705,6 +726,22 @@ pre.log-box {
         <div class="switch-info"><span>🪫 حالت فوق‌کم‌مصرف خودکار (Ultra-Eco)</span><small>در شارژ زیر ۲۰٪ نوتیفیکیشن زنده و ویجت را متوقف می‌کند</small></div>
         <label class="switch"><input id="ultraEcoAuto" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
+      <div class="switch-row">
+        <div class="switch-info"><span>👻 تشخیص هوشمند اتصال شبح (Ghost Detector)</span><small>اتصال مجدد خودکار در صورت ارسال بدون دریافت به مدت ۱۰ ثانیه</small></div>
+        <label class="switch"><input id="ghostDetector" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div class="switch-row">
+        <div class="switch-info"><span>🧹 پاک‌سازی خودکار کش هنگام قطع (Zero-Trace)</span><small>حذف کش WebView، کوکی‌ها و فایل‌های موقت با قطع VPN</small></div>
+        <label class="switch"><input id="zeroTraceDisconnect" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div style="margin-top:8px;padding:9px 10px;background:rgba(7,11,20,0.55);border:1px solid var(--border);border-radius:12px;">
+        <div style="font-size:11.5px;font-weight:800;color:#fca5a5;margin-bottom:6px;">🆘 تنظیمات تونل اضطراری DNS (DNSTT / SlowDNS Fallback)</div>
+        <div class="grid-2" style="gap:6px;">
+          <input id="dnsttDomain" type="text" class="ltr" placeholder="دامنه NS (مثلاً t.example.com)" onchange="saveForm()">
+          <input id="dnsttResolver" type="text" class="ltr" placeholder="Resolver (1.1.1.1:53)" onchange="saveForm()">
+        </div>
+        <input id="dnsttPubkey" type="text" class="ltr" style="margin-top:6px;" placeholder="کلید عمومی DNSTT (PubKey Hex)" onchange="saveForm()">
+      </div>
       <div class="btn-row" style="margin-top:8px;margin-bottom:6px;">
         <button type="button" class="btn" style="font-size:11.5px;border-color:rgba(244,63,94,0.4);color:#fda4af;" onclick="openKillSwitch()">🔒 میانبر Kill-Switch اندروید</button>
         <button type="button" class="btn" style="font-size:11.5px;border-color:rgba(139,92,246,0.45);color:#c4b5fd;" onclick="shareBundleQr()">📦 QR بسته یکپارچه</button>
@@ -800,6 +837,16 @@ pre.log-box {
         <button class="btn" style="padding:10px 6px;font-size:11.5px;border-color:rgba(244,63,94,0.4);color:#fda4af;" onclick="applyTrafficPreset('adblock')">🚫 ضدتبلیغ سخت</button>
       </div>
       <button id="onlineAdBlockBtn" class="btn" style="width:100%;margin-top:8px;border-color:rgba(16,185,129,0.4);color:#6ee7b7;" onclick="updateOnlineAdBlock()">🛡️ آپدیت آنلاین لیست ضدتبلیغ و بدافزار (Rule-Set)</button>
+      <button class="btn" style="width:100%;margin-top:7px;border-color:rgba(139,92,246,0.4);color:#c4b5fd;" onclick="applyTrafficPreset('telemetry')">📵 مسدودسازی تله‌متری سیستمی (شیائومی/سامسونگ/هواوی)</button>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title">🔬 آزمایشگاه عیب‌یابی شبکه داخلی (Network Lab)</h2>
+      <div class="btn-row" style="margin-bottom:8px;">
+        <input id="netLabHost" type="text" class="ltr" placeholder="مثلاً: chatgpt.com یا 1.1.1.1">
+        <button id="netLabBtn" class="btn btn-primary" style="flex:0 0 92px;" onclick="runNetLab()">اجرای تست</button>
+      </div>
+      <pre id="netLabOut" style="display:none;direction:ltr;text-align:left;font-size:10.5px;background:rgba(7,11,20,0.75);border:1px solid var(--border);border-radius:10px;padding:8px;white-space:pre-wrap;color:#a7f3d0;margin:0;"></pre>
     </div>
 
     <div class="card">
@@ -1001,7 +1048,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۲.۱ Omega (10/10) • طراحی توسط maviamin</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۲.۲ Hyperion (10/10) • طراحی توسط maviamin</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -1124,6 +1171,45 @@ window.__onAndroidEvent = function(event, data) {
     if (window.ZirgozarAndroid) {
       const cfg = JSON.parse(ZirgozarAndroid.getConfig());
       applyConfigToUi(cfg);
+    }
+  } else if (event === 'frag_tuner_done') {
+    const b = document.getElementById('fragTunerBtn');
+    if (b) { b.disabled = false; b.textContent = '🎛️ تنظیم خودکار Fragment'; }
+    if (data && data.message) showToast(data.message);
+    if (window.ZirgozarAndroid) applyConfigToUi(JSON.parse(ZirgozarAndroid.getConfig()));
+  } else if (event === 'ssl_geo_done') {
+    const b = document.getElementById('sslGeoBtn');
+    if (b) { b.disabled = false; b.textContent = '🔐 بررسی SSL و Geo-IP'; }
+    const box = document.getElementById('sslGeoBox');
+    if (box && data) {
+      box.style.display = 'block';
+      const s = data.ssl || {};
+      const g = data.geo || {};
+      box.innerHTML =
+        '<div style="color:' + (s.ok ? '#6ee7b7' : '#fda4af') + ';">' + (s.ok ? '✅ ' : '⚠️ ') + esc(s.label || '') + ' <small style="color:var(--muted);">(' + esc(s.issuer || '') + ')</small></div>' +
+        '<div style="color:' + (g.ok ? '#6ee7b7' : '#fcd34d') + ';">' + (g.ok ? '✅ ' : '⚠️ ') + esc(g.label || '') + ' <small style="color:var(--muted);">' + esc(g.isp || '') + '</small></div>';
+    }
+  } else if (event === 'stream_check_done') {
+    const b = document.getElementById('streamCheckBtn');
+    if (b) { b.disabled = false; b.textContent = '🎬 تست استریم و مالی'; }
+    const grid = document.getElementById('streamCheckGrid');
+    if (grid && data && data.results) {
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+      data.results.forEach(r => {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (r.ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:11px;padding:6px 4px;text-align:center;';
+        cell.innerHTML = '<div style="font-size:11px;font-weight:800;color:' + (r.ok ? '#6ee7b7' : '#fda4af') + ';">' + (r.ok ? '✅ ' : '❌ ') + esc(r.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;">' + esc(r.detail || '') + '</div>';
+        grid.appendChild(cell);
+      });
+    }
+  } else if (event === 'net_lab_done') {
+    const b = document.getElementById('netLabBtn');
+    if (b) { b.disabled = false; b.textContent = 'اجرای تست'; }
+    const out = document.getElementById('netLabOut');
+    if (out && data) {
+      out.style.display = 'block';
+      out.textContent = data.report || '';
     }
   } else if (event === 'adblock_updated') {
     const b = document.getElementById('onlineAdBlockBtn');
@@ -1355,6 +1441,11 @@ function getFormPayload() {
     liveInspector: document.getElementById('liveInspector').checked,
     smartSleep: document.getElementById('smartSleep').checked,
     ultraEcoAuto: document.getElementById('ultraEcoAuto').checked,
+    ghostDetector: document.getElementById('ghostDetector').checked,
+    zeroTraceDisconnect: document.getElementById('zeroTraceDisconnect').checked,
+    dnsttDomain: (document.getElementById('dnsttDomain').value || '').trim(),
+    dnsttPubkey: (document.getElementById('dnsttPubkey').value || '').trim(),
+    dnsttResolver: (document.getElementById('dnsttResolver').value || '1.1.1.1:53').trim(),
     dailyDataCapMb: parseInt(document.getElementById('dailyDataCapMb').value || '0', 10) || 0,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
@@ -1388,6 +1479,11 @@ function applyConfigToUi(cfg) {
   document.getElementById('liveInspector').checked = !!cfg.liveInspector;
   document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
   document.getElementById('ultraEcoAuto').checked = cfg.ultraEcoAuto !== false;
+  document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
+  document.getElementById('zeroTraceDisconnect').checked = !!cfg.zeroTraceDisconnect;
+  document.getElementById('dnsttDomain').value = cfg.dnsttDomain || '';
+  document.getElementById('dnsttPubkey').value = cfg.dnsttPubkey || '';
+  document.getElementById('dnsttResolver').value = cfg.dnsttResolver || '1.1.1.1:53';
   document.getElementById('dailyDataCapMb').value = String(cfg.dailyDataCapMb || 0);
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
@@ -1553,6 +1649,39 @@ function shareBundleQr() {
     ZirgozarAndroid.copyText(bundle);
     showToast('لینک بسته یکپارچه (کانفیگ + قوانین) کپی شد! می‌توانید روی گوشی دوم ایمپورت کنید.');
   }
+}
+function rotateSmartSni() {
+  if (!window.ZirgozarAndroid) return;
+  const res = JSON.parse(ZirgozarAndroid.rotateSmartSni());
+  if (res && res.sni) {
+    document.getElementById('sni').value = res.sni;
+    showToast(res.message || ('SNI به ' + res.sni + ' تغییر کرد'));
+  }
+}
+function runFragTuner() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('fragTunerBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال تست اپراتور...'; }
+  ZirgozarAndroid.runFragmentTunerAsync();
+}
+function runSslGeoGuard() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('sslGeoBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال بررسی...'; }
+  ZirgozarAndroid.runSslAndGeoGuardAsync();
+}
+function runStreamCheck() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('streamCheckBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال تست...'; }
+  ZirgozarAndroid.runStreamingCheckAsync();
+}
+function runNetLab() {
+  if (!window.ZirgozarAndroid) return;
+  const host = (document.getElementById('netLabHost').value || 'chatgpt.com').trim();
+  const b = document.getElementById('netLabBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳...'; }
+  ZirgozarAndroid.runNetworkLabAsync(host);
 }
 function runLeakTest() {
   if (!window.ZirgozarAndroid) return;
@@ -2189,6 +2318,18 @@ function pollStatus() {
       hp.style.color = score >= 85 ? '#6ee7b7' : '#fcd34d';
     } else {
       hp.style.display = 'none';
+    }
+  }
+  const rv = document.getElementById('routeVisualizer');
+  if (rv) {
+    if (st.status === 'CONNECTED') {
+      rv.style.display = 'block';
+      const rc = document.getElementById('rvCore');
+      const re = document.getElementById('rvExit');
+      if (rc) rc.textContent = (st.activeEngine || 'Aether').toUpperCase();
+      if (re) re.textContent = st.exitIpInfo ? st.exitIpInfo.split('•')[0].trim() : 'Tunnel';
+    } else {
+      rv.style.display = 'none';
     }
   }
     document.getElementById('rxSpeed').textContent = formatBytes(st.rxSpeedBps) + '/s';

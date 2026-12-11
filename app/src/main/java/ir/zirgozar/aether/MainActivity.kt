@@ -571,6 +571,54 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun rotateSmartSni(): String {
+            val res = SecurityDiagnostics.rotateAndVerifySni(this@MainActivity)
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_RECONNECT
+                        }
+                    )
+                }
+            }
+            return res.toString()
+        }
+
+        @JavascriptInterface
+        fun runFragmentTunerAsync() {
+            bgExecutor.execute {
+                val res = SecurityDiagnostics.runAdaptiveFragmentTuner(applicationContext)
+                emitJsEvent("frag_tuner_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun runSslAndGeoGuardAsync() {
+            bgExecutor.execute {
+                val res = SecurityDiagnostics.checkSslMitmAndGeoGuard()
+                emitJsEvent("ssl_geo_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun runStreamingCheckAsync() {
+            bgExecutor.execute {
+                val res = SecurityDiagnostics.runStreamingAndFinanceCheck()
+                emitJsEvent("stream_check_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun runNetworkLabAsync(host: String) {
+            bgExecutor.execute {
+                val res = SecurityDiagnostics.runNetworkDiagnosticsLab(host)
+                emitJsEvent("net_lab_done", res)
+            }
+        }
+
+        @JavascriptInterface
         fun copyText(text: String) {
             runOnUiThread {
                 try {

@@ -288,7 +288,7 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.1")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.2")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -586,7 +586,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.1")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.2")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)
@@ -650,7 +650,7 @@ object SubscriptionManager {
                 link = trimmed
             ))
         }
-        val schemes = listOf("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hysteria2://", "tuic://", "wireguard://", "wg://", "aether://")
+        val schemes = listOf("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hysteria2://", "tuic://", "anytls://", "shadowtls://", "wireguard://", "wg://", "aether://")
         val text = if (schemes.any { raw.contains(it, ignoreCase = true) }) {
             raw
         } else {
@@ -678,6 +678,8 @@ object SubscriptionManager {
                 low.startsWith("trojan://") -> parseUriNode(subId, link, "TROJAN", 443)
                 low.startsWith("hy2://") || low.startsWith("hysteria2://") -> parseUriNode(subId, link, "HY2", 443)
                 low.startsWith("tuic://") -> parseUriNode(subId, link, "TUIC", 443)
+                low.startsWith("anytls://") -> parseUriNode(subId, link, "ANYTLS", 443)
+                low.startsWith("shadowtls://") -> parseUriNode(subId, link, "SHADOWTLS", 443)
                 low.startsWith("wireguard://") || low.startsWith("wg://") -> parseUriNode(subId, link, "WG", 51820)
                 low.startsWith("vmess://") -> {
                     val b64 = link.substring("vmess://".length).substringBefore("#").trim()

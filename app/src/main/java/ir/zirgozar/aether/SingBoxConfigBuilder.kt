@@ -12,6 +12,8 @@ object SingBoxConfigBuilder {
         return low.startsWith("hy2://") ||
                 low.startsWith("hysteria2://") ||
                 low.startsWith("tuic://") ||
+                low.startsWith("anytls://") ||
+                low.startsWith("shadowtls://") ||
                 low.startsWith("wireguard://") ||
                 low.startsWith("wg://") ||
                 (low.contains("[interface]") && low.contains("[peer]")) || (t.startsWith("{") && low.contains("\"outbounds\""))
@@ -35,6 +37,8 @@ object SingBoxConfigBuilder {
         val outbound = when {
             low.startsWith("hy2://") || low.startsWith("hysteria2://") -> parseHysteria2(text)
             low.startsWith("tuic://") -> parseTuic(text)
+            low.startsWith("anytls://") -> parseAnyTls(text)
+            low.startsWith("shadowtls://") -> parseShadowTls(text)
             low.startsWith("wireguard://") || low.startsWith("wg://") -> parseWireGuardUri(text)
             low.contains("[interface]") && low.contains("[peer]") -> parseWireGuardConf(text)
             else -> null
@@ -200,6 +204,56 @@ object SingBoxConfigBuilder {
                 val nums = reservedRaw.split(",").mapNotNull { it.trim().toIntOrNull() }
                 if (nums.size == 3) put("reserved", JSONArray(nums))
             }
+        }
+    }
+
+    private fun parseAnyTls(raw: String): JSONObject? {
+        return try {
+            val uri = Uri.parse(raw)
+            val host = uri.host ?: return null
+            val port = if (uri.port > 0) uri.port else 443
+            val password = Uri.decode(uri.userInfo ?: "")
+            val sni = uri.getQueryParameter("sni") ?: uri.getQueryParameter("peer") ?: host
+            val insecure = uri.getQueryParameter("insecure") in listOf("1", "true")
+            JSONObject().apply {
+                put("type", "anytls")
+                put("tag", "proxy")
+                put("server", host)
+                put("server_port", port)
+                put("password", password)
+                put("tls", JSONObject().apply {
+                    put("enabled", true)
+                    put("server_name", sni)
+                    put("insecure", insecure)
+                })
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun parseShadowTls(raw: String): JSONObject? {
+        return try {
+            val uri = Uri.parse(raw)
+            val host = uri.host ?: return null
+            val port = if (uri.port > 0) uri.port else 443
+            val password = Uri.decode(uri.userInfo ?: "")
+            val sni = uri.getQueryParameter("sni") ?: uri.getQueryParameter("host") ?: "cloudflare.com"
+            val version = uri.getQueryParameter("version")?.toIntOrNull() ?: 3
+            JSONObject().apply {
+                put("type", "shadowtls")
+                put("tag", "proxy")
+                put("server", host)
+                put("server_port", port)
+                put("version", version)
+                put("password", password)
+                put("tls", JSONObject().apply {
+                    put("enabled", true)
+                    put("server_name", sni)
+                })
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 }

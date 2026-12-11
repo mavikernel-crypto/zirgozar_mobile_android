@@ -373,6 +373,7 @@ class ZirgozarVpnService : VpnService() {
                 var lastNotifSyncSec = 0L
                 var lastBatteryCheckSec = -60L
                 var ultraEcoActive = false
+                var ghostSec = 0L
                 if (cfg.activeEngine == "aether" && cfg.peer.isNotBlank()) EndpointScanner.recordWarmEndpoint(this, cfg.peer)
                 var lastWatchdogSec = 0L
                 var failStreak = 0
@@ -403,6 +404,20 @@ class ZirgozarVpnService : VpnService() {
                                 accTx += dTx
                                 accRx += dRx
                                 if (!isScreenOn) idleBytesSinceScreenOff += (dTx + dRx)
+                                // Ghost Connection Detector: TX > 1KB but RX == 0 for 10 consecutive seconds
+                                if (cfg.ghostDetector && isScreenOn && !VpnStateStore.isPaused && !VpnStateStore.isProxyOnly) {
+                                    if (dTx > 1024L && dRx == 0L) {
+                                        ghostSec += stepSec
+                                        if (ghostSec >= 10L) {
+                                            ghostSec = 0L
+                                            VpnStateStore.appendLog("[GhostDetector] اتصال شبح شناسایی شد (ارسال بدون دریافت به مدت ۱۰ ثانیه) — اتصال مجدد هوشمند...")
+                                            startService(Intent(this, ZirgozarVpnService::class.java).apply { action = ACTION_RECONNECT })
+                                            break
+                                        }
+                                    } else if (dRx > 0L) {
+                                        ghostSec = 0L
+                                    }
+                                }
                                 prevTx = curTx
                                 prevRx = curRx
                                 VpnStateStore.txBytes = baseTx + curTx
@@ -703,7 +718,16 @@ class ZirgozarVpnService : VpnService() {
             lifecycleLock.unlock()
         }
         if (!keepStatus && VpnStateStore.status != "ERROR") {
-            VpnStateStore.status = "DISCONNECTED"
+            if (AetherConfig.load(this).zeroTraceDisconnect) {
+            try {
+                cacheDir.listFiles()?.forEach { f ->
+                    if (f.isFile && (f.name.endsWith(".json") || f.name.endsWith(".tmp") || f.name.endsWith(".log"))) {
+                        f.delete()
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+        VpnStateStore.status = "DISCONNECTED"
             VpnStateStore.statusMessage = "آماده اتصال به شبکه آزاد"
         }
         if (!keepStatus) {

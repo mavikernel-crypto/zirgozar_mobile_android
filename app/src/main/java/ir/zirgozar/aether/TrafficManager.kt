@@ -242,6 +242,25 @@ object TrafficManager {
                     shuntRules = newRules
                 )
             }
+            "telemetry" -> {
+                val telRule = ShuntRule(
+                    id = "preset_system_telemetry",
+                    remarks = "مسدودسازی تله‌متری و ردیابی سیستمی (شیائومی/سامسونگ/هواوی)",
+                    action = "block",
+                    domains = listOf(
+                        "tracking.miui.com", "data.mistat.xiaomi.com", "data.mistat.intl.xiaomi.com",
+                        "sdkconfig.ad.xiaomi.com", "metrics.data.hicloud.com", "logservice.hicloud.com",
+                        "samsungcloudsolution.com", "smetrics.samsung.com", "analytics-api.samsunghealthcn.com",
+                        "app-measurement.com", "firebaselogging-pa.googleapis.com", "diagnostics.redditmedia.com"
+                    ),
+                    ips = emptyList()
+                )
+                val newRules = cur.shuntRules.filter { it.id != "preset_system_telemetry" } + telRule
+                cur.copy(
+                    blockAds = true,
+                    shuntRules = newRules
+                )
+            }
             else -> cur
         }
         save(context, updated)
@@ -249,6 +268,7 @@ object TrafficManager {
             "gaming" -> "الگوی 🎮 گیمینگ اعمال شد (کاهش پینگ و بازگشایی UDP بازی‌ها)"
             "banking" -> "الگوی 🏦 بانکی تضمینی اعمال شد (عبور مستقیم تمام بانک‌ها و درگاه‌های ایران)"
             "adblock" -> "الگوی 🚫 مسدودسازی سخت‌گیرانه تبلیغات و ردیاب‌ها فعال شد"
+            "telemetry" -> "الگوی 📵 مسدودسازی تله‌متری سیستمی (شیائومی/سامسونگ/هواوی) فعال شد"
             else -> "تنظیمات ترافیک ذخیره شد"
         }
         return Pair(updated, msg)
