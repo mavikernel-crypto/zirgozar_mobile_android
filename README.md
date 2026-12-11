@@ -1,14 +1,15 @@
 <div align="center">
 
-<img src="app/src/main/assets/logo.png" width="96" height="96" alt="Zirgozar Mobile Logo" />
+<img src="app/src/main/assets/logo.png" width="136" height="136" alt="Zirgozar Mobile Icon" />
 
-# 🚀 زیرگذر موبایل — Zirgozar Mobile (v11.0 Apex)
+# 🛡️ زیرگذر موبایل — Zirgozar Mobile (v11.6 Gold)
 
-**اپلیکیشن چندهسته‌ای، فوق‌سریع و متن‌باز اندروید برای دسترسی به اینترنت آزاد با تفکیک هوشمند ترافیک ایران**
+**کلاینت چندهسته‌ای، فوق‌سریع، کم‌مصرف و متن‌باز اندروید برای دسترسی به اینترنت آزاد با تفکیک هوشمند ترافیک ایران**
 
-[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029--34)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
-[![Cores](https://img.shields.io/badge/Engines-5%20Cores%20(Aether%20%7C%20Xray%20%7C%20Patterniha%20%7C%20sing--box%20%7C%20Mihomo)-2563EB?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
-[![Build](https://img.shields.io/badge/GitHub%20Actions-Auto%20Release%20APK-10B981?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/actions)
+[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029--35)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)
+[![Cores](https://img.shields.io/badge/Engines-5%20Cores%20%2B%20Psiphon%20%2B%20Tor-2563EB?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+[![Build](https://img.shields.io/badge/GitHub%20Actions-Auto%20Signed%20Release-10B981?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/actions)
+[![Security](https://img.shields.io/badge/Security-R8%20%7C%20Biometric%20%7C%20DoH-8B5CF6?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
 [![Developer](https://img.shields.io/badge/Developer-maviamin-F59E0B?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
 
 </div>
@@ -17,79 +18,94 @@
 
 ## 🌟 معرفی پروژه
 
-**زیرگذر موبایل (Zirgozar Mobile)** نسخه بومی و مهندسی‌شده پروژه محبوب زیرگذر برای گوشی‌های اندروید است که توسط **`maviamin`** طراحی، توسعه و بهینه‌سازی شده است. این اپلیکیشن بدون نیاز به سرور شخصی (از طریق هسته آزاد **Aether WARP** و اکانت‌های رایگان ساعتی **Patterniha**) و همچنین با پشتیبانی کامل از سرورهای اختصاصی (**VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، WireGuard `.conf` و Clash YAML**)، تجربه‌ای پایدار، سریع و بدون افت سرعت در سایت‌های ایرانی ارائه می‌دهد.
+**زیرگذر موبایل (Zirgozar Mobile)** نسخه بومی، مهندسی‌شده و کاملاً مستقل اندروید با الهام از معماری **Zirgozar OpenWrt** است. این اپلیکیشن به‌جای تکیه بر یک پروتکل واحد، **۵ هسته قدرتمند شبکه‌ای** را همراه با باینری‌های **Psiphon** و **Tor (Lyrebird)** در یک رابط کاربری سینمایی، فوق‌سریع و بهینه‌شده برای مصرف ناچیز باتری و رم گرد هم آورده است.
 
 ---
 
-## 🔥 ویژگی‌های کلیدی (نسخه ۱۱.۰ Apex)
+## 🚀 معماری ۵ هسته‌ای + سایفون و تور
 
-| بخش | امکانات پیاده‌سازی‌شده |
+| هسته (Core) | پروتکل‌ها و قابلیت‌های کلیدی | کاربرد اصلی |
+| :--- | :--- | :--- |
+| **🛡️ Aether Core** | `MASQUE (HTTP/2 & HTTP/3)`، `WireGuard`، `Wg-over-MASQUE`، `MiM`، `Gool`، `ECH`، `Noize`، `Fragment` + **Psiphon Chain/Reverse/Only** و **Tor** | اتصال رایگان و پایدار با کلودفلر WARP + مخفی‌سازی کامل IP مبدا با خروجی آلمان/هلند/آمریکا (مناسب هوش مصنوعی) |
+| **🔥 Patterniha (پترنیها)** | هسته اختصاصی Xray-Patterniha + دریافت و تست پینگ خودکار اکانت‌های رایگان ساعتی | دسترسی سریع و یک‌کلیکی به سرورهای رایگان آماده |
+| **⚡ Xray-core** | `VLESS (Reality / Vision / XHTTP / WS / gRPC)`، `VMess`، `Trojan`، `Shadowsocks` + **توزیع بار (Load Balancing)** و **Fragment/Mux سراسری** | پایدارترین موتور برای کانفیگ‌های شخصی، اشتراک‌ها و تفکیک ترافیک ایران |
+| **📦 sing-box** | `Hysteria2`، `TUIC`، `WireGuard` و شناسایی `AmneziaWG` | بالاترین سرعت در شبکه‌های دارای پکت‌لاس و اختلال UDP |
+| **🌐 Mihomo (Clash Meta)** | پشتیبانی کامل از فایل‌های `YAML` کلش و Rule-Providerها | اجرای مستقیم پروفایل‌های حرفه‌ای Clash |
+
+---
+
+## ✨ قابلیت‌های کلیدی و متمایز (نسخه ۱۱.۶ Gold)
+
+### 🤖 هوش مصنوعی و ابزارهای هوشمند
+* **حالت ویژه هوش مصنوعی (AI Mode):** تنظیم یک‌کلیکی `Aether MASQUE H2 + Psiphon (DE)` به همراه مسیریابی اختصاصی برای **ChatGPT، Gemini، Claude، Grok، Perplexity، Copilot و AI Studio** جهت حذف خطاهای 403 و کپچا.
+* **سنجش ۴تایی سلامت هوش مصنوعی (AI Unlock Checker):** تست موازی و ۳ ثانیه‌ای وضعیت باز بودن **ChatGPT، Gemini، Claude و YouTube** با نمایش تیک سبز/قرمز و پینگ دقیق.
+* **دستیار هوشمند اپراتور (ISP Auto-Tuner):** تشخیص خودکار شبکه (Wi-Fi یا دیتای موبایل) و اعمال بهترین ترکیب ضد فیلتر.
+* **تست سرعت واقعی (Speed Benchmark):** سنجش سرعت واقعی دانلود تونل (Mbps).
+
+### 🧭 مدیریت ترافیک، اشتراک و شبکه
+* **تفکیک هوشمند ترافیک ایران (Split-Routing + Split-DNS):** عبور مستقیم سایت‌ها و بانک‌های ایرانی (`geosite:ir` و `.ir`) و عبور امن سایت‌های خارجی از تونل، با پشتیبانی از **DoH / DoT** و DNSهای **شکن (Shecan)، ۴۰۳ و رادار گیم**.
+* **تست‌کننده مسیر دامنه (GeoView):** بررسی آنی اینکه هر دامنه یا IP به `Direct`، `Proxy` یا `Block` هدایت می‌شود.
+* **مانیتور زنده اتصالات (Live Connections Inspector):** مشاهده لحظه‌ای دامنه‌های در حال عبور با دکمه یک‌کلیکی تغییر مسیر به «مستقیم» یا «تونل».
+* **اسپلیت تونلینگ برنامه‌ها (Per-App Split Tunneling):** انتخاب خودکار اپلیکیشن‌های ایرانی و بانکی برای دور زدن VPN.
+* **مدیریت پیشرفته اشتراک‌ها:** فیلتر کلیدواژه‌ای (`Keep / Discard`)، غربال واقعی دو مرحله‌ای (`Real-Delay Sift`)، توزیع بار (`leastPing / leastLoad`) و سوئیچ خودکار در صورت قطعی (`Auto-Failover`).
+* **اتصال زنجیره‌ای (Chain Proxy):** امکان اجرای سرور Xray روی Aether (یا برعکس) برای عبور از فیلترینگ شدید با IP ثابت.
+
+### ⚡ تجربه کاربری، پایداری و ابزارهای سیستمی
+* **توقف موقت و ادامه زیر ۱ ثانیه (Instant Pause / Resume):** آزاد کردن رابط VPN بدون خاموش کردن هسته Aether + Psiphon برای اتصال مجدد آنی.
+* **پروکسی یک‌کلیکی تلگرام و حالت `Proxy-Only`:** اتصال مستقیم تلگرام به پروکسی محلی `127.0.0.1:10808` حتی بدون اشغال اسلات VPN گوشی.
+* **اشتراک‌گذاری فیلترشکن روی هات‌اسپات (LAN Proxy):** اشتراک امن با نام کاربری و رمز عبور دلخواه برای لپ‌تاپ و کنسول.
+* **آپدیت ۱۰۰٪ درون‌برنامه‌ای (In-App Updater):** دانلود مستقیم نسخه جدید با نوار پیشرفت زنده و نصب روی همان صفحه بدون خروج به مرورگر.
+* **امکانات بومی اندروید:** ویجت صفحه اصلی، کاشی نوار اعلان (Quick Settings Tile)، میانبر آیکون (Long-Press Toggle)، شروع خودکار پس از ریستارت (`Start on Boot`)، بکاپ کامل JSON و اسکنر/سازنده کد QR.
+* **رابط کاربری سینمایی (Bento Grid):** چیدمان دو ردیفه و منظم هسته‌ها، نمودار مصرف ۷ روزه و ۳ تم ظاهری (**Cinema Night**، **AMOLED Black** و **Emerald**).
+
+---
+
+## 🔋 مهندسی مصرف باتری، رم و کنترل حرارت (Eco Architecture)
+
+زیرگذر موبایل به‌طور اختصاصی برای **خنک ماندن گوشی و کمترین مصرف باتری** در استفاده ۲۴ ساعته مهندسی شده است:
+* **محدودسازی هسته‌های Go:** اجرای Xray، پترنیها، sing-box و Mihomo با `GOMAXPROCS=2`، `GOMEMLIMIT=32MiB` و `GOGC=25` برای جلوگیری از بیدار شدن هسته‌های پرحرارت پردازنده.
+* **پروفایل کم‌مصرف Aether و tun2socks:** اجرای Aether با `--perf low`، نصف شدن استک `tun2socks` (`40960`) و پشتیبانی کامل از `UDP ASSOCIATE` بدون اسپم لاگ.
+* **خواب هوشمند شبانه (Smart Sleep Timer):** اگر صفحه گوشی بیش از ۳۰ دقیقه خاموش باشد و دانلود فعالی در جریان نباشد، تونل به‌صورت خودکار وارد حالت `Pause` می‌شود و با روشن شدن صفحه در کمتر از ۱ ثانیه `Resume` می‌گردد.
+* **پولینگ تطبیقی با وضعیت صفحه:** هنگام خاموش بودن صفحه، حلقه آمار از ۱ ثانیه به ۵ ثانیه کند شده و رندر ویجت و تست‌های Watchdog متوقف می‌شوند تا مودم 4G/5G وارد خواب عمیق (Deep Doze) شود.
+
+---
+
+## 🔒 امنیت و حریم خصوصی
+
+* **مبهم‌سازی و بهینه‌سازی کد (R8 / ProGuard):** فعال در بیلد Release همراه با حذف منابع اضافی (`isShrinkResources = true`).
+* **قفل بیومتریک (اثر انگشت / رمز گوشی):** محافظت از کانفیگ‌ها و اشتراک‌های شخصی هنگام ورود به برنامه.
+* **سپر حریم خصوصی (`FLAG_SECURE`):** جلوگیری از اسکرین‌شات و مخفی‌سازی محتوای اپ در صفحه برنامه‌های اخیر.
+* **ایزوله‌سازی کامل WebView و شبکه:** بارگذاری رابط کاربری از طریق `WebViewAssetLoader`، مسدودسازی کامل `allowFileAccess`، `allowBackup="false"` و `usesCleartextTraffic="false"`.
+* **محافظت از نشت IPv6 و DNS:** مسیریابی کامل `::/0` و عبور امن `DoH` از داخل تونل.
+
+---
+
+## 📥 دانلود و نصب
+
+1. به بخش **[Releases](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)** همین مخزن بروید.
+2. آخرین فایل APK منتشرشده (`Zirgozar-Mobile-v11.6-Final-APK`) را دانلود و روی گوشی اندروید ۱۰ به بالا نصب کنید.
+3. برای آپدیت‌های بعدی، کافی است از داخل خود برنامه وارد تب **هسته‌ها** شوید و روی **«بررسی نسخه جدید»** بزنید تا آپدیت به‌صورت خودکار داخل برنامه دانلود و نصب شود.
+
+---
+
+## 🛠️ راهنمای بیلد خودکار با امضای ثابت (GitHub Actions)
+
+این پروژه با **GitHub Actions** به‌صورت خودکار جدیدترین نسخه تمام ۵ هسته (`Aether`، `Psiphon`، `Lyrebird`، `Xray`، `Patterniha`، `sing-box`، `Mihomo`) و فایل‌های `GeoIP / Geosite` را دانلود و APK نهایی را بیلد می‌کند.
+
+برای حفظ امضای ثابت (جهت نصب آپدیت‌ها بدون نیاز به حذف نسخه قبلی)، ۴ کلید زیر را در مسیر `Settings → Secrets and variables → Actions` مخزن خود ثبت کنید:
+
+| نام Secret | توضیحات |
 | :--- | :--- |
-| **۵ هسته کامل در یک برنامه** | **Aether Core** (MASQUE H2/H3، WG، WG-over-MASQUE، Gool، MIM) • **Xray-core** • **Xray Patterniha** (پشتیبانی کامل از `FinalMask`، `cipherSuites` و `ECH`) • **sing-box** (`Hysteria2`، `TUIC`، `WireGuard .conf`) • **Mihomo** (Clash Meta YAML) |
-| **تفکیک هوشمند ترافیک ایران** | موتور مرکزی Xray با پایگاه داده **Chocolate4U** (`GeoIP` / `Geosite`) + **Split-DNS واقعی** برای باز شدن مستقیم و سریع سایت‌ها، بانک‌ها و سرویس‌های ایرانی + مسدودسازی تبلیغات (`AdBlock`)، تورنت و کنترل هوشمند `QUIC` |
-| **اسپلیت تونلینگ برنامه‌ها** | نمایش لیست کامل اپ‌های نصب‌شده گوشی با آیکون و جستجو • انتخاب خودکار یک‌کلیکی اپ‌های ایرانی و بانکی • حالت‌های «دور زدن VPN» و «فقط اپ‌های انتخاب‌شده» |
-| **اتصال زنجیره‌ای (Chain Proxy)** | عبور دولایه ترافیک: **سرور Xray/پترنیها روی Aether** (رفع فیلتر IP سرور و بدون کپچا) یا **Aether روی سرور Xray** |
-| **پروفایل هوشمند شبکه** | ذخیره تنظیمات جداگانه برای **Wi-Fi** و **دیتای موبایل (همراه اول / ایرانسل)** با سوئیچ خودکار هنگام تغییر شبکه |
-| **آمار ترافیک و IP خروجی** | نمودار گرافیکی مصرف ۷ روز اخیر، مجموع مصرف روزانه و ماهانه + نمایش زنده **IP و پرچم کشور خروجی** |
-| **ویجت و کاشی تنظیمات سریع** | **ویجت شیشه‌ای صفحه اصلی (Home Screen Widget)** + **کاشی نوار اعلان (Quick Settings Tile)** سازگار با اندروید ۱۴ و ۱۵ |
-| **اشتراک‌ها و اکانت رایگان** | اشتراک‌های رایگان پیش‌فرض **Patterniha-F** و **Top 100** • افزودن لینک اشتراک نامحدود • تست پینگ هم‌زمان • انتخاب خودکار سریع‌ترین سرور • اسکنر و سازنده **QR Code** و ایمپورت فایل |
-| **اشتراک روی هات‌اسپات (LAN)** | باز کردن پروکسی `HTTP (10809)` و `SOCKS5 (10810)` با قابلیت تنظیم **نام کاربری و رمز عبور** برای لپ‌تاپ، کنسول و تلویزیون |
-| **بهینه‌سازی توربو (RAM / CPU)** | محدودسازی رم هسته‌های Go (`GOMEMLIMIT=38MiB`, `GOGC=30`) • پروفایل سبک `perf=low` برای Aether • توقف کامل تایمرهای رابط کاربری در پس‌زمینه |
-| **امنیت و حریم خصوصی** | `allowBackup="false"` • WebView ایزوله با `WebViewAssetLoader` • پاک‌سازی خودکار فایل‌های موقت هنگام قطع اتصال • **سپر حریم خصوصی (`FLAG_SECURE`)** • سازگار با **Always-On VPN** |
-| **آپدیت خودکار و بکاپ** | ساخت هفتگی **Release APK امضاشده** در GitHub Releases و نصب مستقیم از داخل برنامه + بکاپ و بازیابی کل تنظیمات در فایل `JSON` |
-
----
-
-## 🏗️ معماری فنی سیستم
-
-```text
-[ Android Apps / Hotspot LAN ]
-              │
-     (VpnService TUN + Per-App Split Tunneling + IPv6 Protection)
-              │
-   [ hev-socks5-tunnel (JNI) ]
-              │
-              ▼
-   [ Xray-core / Xray Patterniha ] ◄── Split-DNS + GeoIP/Geosite (IR) + AdBlock + Shunt Rules
-        ├──► Direct (سایت‌ها و IPهای ایران + بازی‌ها)
-        ├──► Block  (تبلیغات + تورنت + QUIC)
-        └──► Proxy Outbound (یا اتصال زنجیره‌ای Chain Proxy)
-                ├──► Aether Core (MASQUE H2/H3, WG, Gool, Endpoint Scanner)
-                ├──► Xray Patterniha / Official (VLESS, VMess, Trojan, SS, FinalMask)
-                ├──► sing-box (Hysteria2, TUIC, WireGuard .conf)
-                └──► Mihomo (Clash Meta YAML)
-```
-
----
-
-## ⚙️ راهنمای ساخت خودکار APK در GitHub Actions
-
-این مخزن به صورت کامل برای ساخت ابری و رایگان در **GitHub Actions** پیکربندی شده است:
-
-1. مخزن را به صورت **Public** روی گیت‌هاب ایجاد کرده و فایل‌های پروژه را در ریشه مخزن قرار دهید.
-2. وارد تب **Actions** شوید و روی **Build & Release Zirgozar Mobile v11.0 Apex (maviamin)** کلیک کرده و **Run workflow** را بزنید.
-3. سرور گیت‌هاب به‌صورت خودکار جدیدترین نسخه‌های **Aether**، **Xray-core**، **Xray Patterniha**، **sing-box**، **Mihomo**، **hev-socks5-tunnel.aar** و فایل‌های **GeoIP/Geosite ایران** را دانلود کرده و فایل **Release APK امضاشده** را می‌سازد.
-4. فایل نصبی هم در بخش **Artifacts** و هم در بخش **Releases** (برای آپدیت خودکار از داخل خود برنامه) منتشر می‌شود.
-
-### 🔑 تنظیم امضای ثابت (اختیاری — برای آپدیت مستقیم روی نسخه قبلی)
-برای اینکه آپدیت‌های هفتگی همیشه با یک کلید یکسان امضا شوند و بدون نیاز به حذف نسخه قبلی روی گوشی نصب شوند، در بخش `Settings → Secrets and variables → Actions` مخزن خود، ۴ مقدار زیر را اضافه کنید:
-* `KEYSTORE_BASE64`: محتوای کدگذاری‌شده Base64 فایل `.jks` شما
-* `KEYSTORE_PASSWORD`: رمز فایل Keystore
-* `KEY_ALIAS`: نام مستعار کلید (مثلاً `zirgozar`)
-* `KEY_PASSWORD`: رمز کلید
-
----
-
-## ❓ سوالات متداول (FAQ)
-
-* **چطور ویجت صفحه اصلی را اضافه کنم؟** روی فضای خالی صفحه اصلی گوشی انگشت خود را نگه دارید، وارد بخش **Widgets** شوید و **«زیرگذر موبایل (maviamin)»** را روی صفحه بکشید.
-* **بهترین تنظیمات برای اینترنت همراه اول و ایرانسل چیست؟** در هسته **Aether** حالت `MASQUE` روی `HTTP/2` با SNI `openai.com` و اثر انگشت `firefox` (پروفایل پیش‌فرض)، یا استفاده یک‌کلیکی از هسته **🔥 پترنیها** با اکانت‌های رایگان ساعتی.
-* **چطور از اتصال زنجیره‌ای (Chain Proxy) استفاده کنم؟** ابتدا یک سرور VLESS/Trojan را در تب «اشتراک‌ها» انتخاب کنید، سپس در تب اصلی گزینه **«اتصال زنجیره‌ای»** را روی **«سرور Xray/پترنیها روی Aether»** بگذارید و متصل شوید.
+| `KEYSTORE_BASE64` | خروجی Base64 فایل `release.jks` (قابل تولید با اسکریپت `generate-keystore.ps1`) |
+| `KEYSTORE_PASSWORD` | رمز فایل Keystore |
+| `KEY_ALIAS` | نام مستعار کلید (پیش‌فرض: `zirgozar`) |
+| `KEY_PASSWORD` | رمز کلید خصوصی |
 
 ---
 
 <div align="center">
 
-**ساخته‌شده با ❤️ توسط `maviamin`**
+ساخته و بهینه‌سازی‌شده با ❤️ توسط **maviamin**  
+مخزن رسمی: [mavikernel-crypto/zirgozar_mobile_android](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
 
 </div>
