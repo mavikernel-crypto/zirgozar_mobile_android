@@ -162,8 +162,7 @@ object TrafficManager {
             val cur = load(context)
             val rule = ShuntRule(
                 id = "preset_online_adblock",
-                name = "لیست آنلاین ضدتبلیغ و بدافزار (${finalDoms.size} دامنه)",
-                enabled = true,
+                remarks = "لیست آنلاین ضدتبلیغ و بدافزار (${finalDoms.size} دامنه)",
                 action = "block",
                 domains = finalDoms,
                 ips = emptyList()
@@ -178,8 +177,7 @@ object TrafficManager {
             val cur = load(context)
             val rule = ShuntRule(
                 id = "preset_online_adblock",
-                name = "لیست ضدتبلیغ و بدافزار داخلی (${curatedFallback.size} دامنه)",
-                enabled = true,
+                remarks = "لیست ضدتبلیغ و بدافزار داخلی (${curatedFallback.size} دامنه)",
                 action = "block",
                 domains = curatedFallback,
                 ips = emptyList()
@@ -227,8 +225,7 @@ object TrafficManager {
             "adblock" -> {
                 val adRule = ShuntRule(
                     id = "preset_strict_adblock",
-                    name = "مسدودسازی سخت‌گیرانه تبلیغات و ردیاب‌ها",
-                    enabled = true,
+                    remarks = "مسدودسازی سخت‌گیرانه تبلیغات و ردیاب‌ها",
                     action = "block",
                     domains = listOf(
                         "doubleclick.net", "googlesyndication.com", "google-analytics.com",

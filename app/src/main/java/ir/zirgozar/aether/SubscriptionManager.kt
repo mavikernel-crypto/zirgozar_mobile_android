@@ -607,11 +607,11 @@ object SubscriptionManager {
         }
     }
 
-    private fun measureTcpPing(host: String, port: Int): Int {
+    private fun measureTcpPing(host: String, port: Int, timeoutMs: Int = 2500): Int {
         if (host.isBlank() || port !in 1..65535) return -1
         return try {
             val t0 = SystemClock.elapsedRealtime()
-            Socket().use { s -> s.connect(InetSocketAddress(host, port), 2500) }
+            Socket().use { s -> s.connect(InetSocketAddress(host, port), timeoutMs) }
             (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
         } catch (_: Throwable) {
             -1
