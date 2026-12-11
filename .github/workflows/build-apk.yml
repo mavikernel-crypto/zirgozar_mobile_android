@@ -43,29 +43,41 @@ jobs:
           echo "1. Downloading CluvexStudio/Aether (+ Psiphon & Lyrebird PT helpers)..."
           curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-arm64.tar.gz" -o /tmp/cores/aether-arm64.tar.gz
           tar -xzf /tmp/cores/aether-arm64.tar.gz -C /tmp/cores/aether64
+          echo "Aether arm64 archive contents:"
+          find /tmp/cores/aether64 -maxdepth 3 -type f
           cp "$(find /tmp/cores/aether64 -type f -name 'aether' | head -n 1)" app/src/main/jniLibs/arm64-v8a/libaether.so
           chmod 755 app/src/main/jniLibs/arm64-v8a/libaether.so
-          PSIPHON64=$(find /tmp/cores/aether64 -type f -name 'psiphon-tunnel-core' | head -n 1 || true)
+          PSIPHON64=$(find /tmp/cores/aether64 -type f -iname '*psiphon*' | head -n 1 || true)
+          if [ -z "$PSIPHON64" ]; then
+            echo "Psiphon helper not in android tarball; fetching static musl helper..."
+            mkdir -p /tmp/cores/aether_musl64
+            curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-linux-aarch64-musl.tar.gz" -o /tmp/cores/aether-musl64.tar.gz || true
+            tar -xzf /tmp/cores/aether-musl64.tar.gz -C /tmp/cores/aether_musl64 || true
+            PSIPHON64=$(find /tmp/cores/aether_musl64 -type f -iname '*psiphon*' | head -n 1 || true)
+          fi
           if [ -n "$PSIPHON64" ]; then
             cp "$PSIPHON64" app/src/main/jniLibs/arm64-v8a/libpsiphon.so
             chmod 755 app/src/main/jniLibs/arm64-v8a/libpsiphon.so
+            echo "Bundled arm64 libpsiphon.so from $PSIPHON64"
           fi
-          LYRE64=$(find /tmp/cores/aether64 -type f -name 'lyrebird' | head -n 1 || true)
+          LYRE64=$(find /tmp/cores/aether64 /tmp/cores/aether_musl64 -type f -iname '*lyrebird*' 2>/dev/null | head -n 1 || true)
           if [ -n "$LYRE64" ]; then
             cp "$LYRE64" app/src/main/jniLibs/arm64-v8a/liblyrebird.so
             chmod 755 app/src/main/jniLibs/arm64-v8a/liblyrebird.so
+            echo "Bundled arm64 liblyrebird.so from $LYRE64"
           fi
+          test -s app/src/main/jniLibs/arm64-v8a/libpsiphon.so
 
           if curl -fL "https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-armv7.tar.gz" -o /tmp/cores/aether-armv7.tar.gz; then
             tar -xzf /tmp/cores/aether-armv7.tar.gz -C /tmp/cores/aether32
             cp "$(find /tmp/cores/aether32 -type f -name 'aether' | head -n 1)" app/src/main/jniLibs/armeabi-v7a/libaether.so
             chmod 755 app/src/main/jniLibs/armeabi-v7a/libaether.so
-            PSIPHON32=$(find /tmp/cores/aether32 -type f -name 'psiphon-tunnel-core' | head -n 1 || true)
+            PSIPHON32=$(find /tmp/cores/aether32 -type f -iname '*psiphon*' | head -n 1 || true)
             if [ -n "$PSIPHON32" ]; then
               cp "$PSIPHON32" app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
               chmod 755 app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
             fi
-            LYRE32=$(find /tmp/cores/aether32 -type f -name 'lyrebird' | head -n 1 || true)
+            LYRE32=$(find /tmp/cores/aether32 -type f -iname '*lyrebird*' | head -n 1 || true)
             if [ -n "$LYRE32" ]; then
               cp "$LYRE32" app/src/main/jniLibs/armeabi-v7a/liblyrebird.so
               chmod 755 app/src/main/jniLibs/armeabi-v7a/liblyrebird.so
@@ -173,8 +185,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v10.2.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1020 + BUILD_NUM)) -PversionNameOverride="10.2.${BUILD_NUM}"
+          echo "RELEASE_TAG=v10.3.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1030 + BUILD_NUM)) -PversionNameOverride="10.3.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -183,7 +195,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v10.2-Psiphon-APK
+          name: Zirgozar-Mobile-v10.3-Final-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
