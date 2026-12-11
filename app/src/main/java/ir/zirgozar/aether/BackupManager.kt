@@ -18,7 +18,7 @@ object BackupManager {
 
     fun isEncryptedBackup(raw: String): Boolean {
         val t = raw.trim()
-        val hasAnswer = body.contains("\"Answer\"") && code in 200..299
+        return t.startsWith("{") && t.contains("\"$ENC_MAGIC\"")
     }
 
     private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
