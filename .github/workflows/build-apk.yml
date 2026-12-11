@@ -185,8 +185,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v11.9.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1190 + BUILD_NUM)) -PversionNameOverride="11.9.${BUILD_NUM}"
+          echo "RELEASE_TAG=v12.0.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1200 + BUILD_NUM)) -PversionNameOverride="12.0.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -195,7 +195,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v11.9-Apex-APK
+          name: Zirgozar-Mobile-v12.0-Titan-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
