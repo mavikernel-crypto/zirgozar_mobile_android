@@ -123,7 +123,7 @@ class ZirgozarVpnService : VpnService() {
                 val xrayBin = CoreManager.resolveBinary(this, xrayCoreId)
                     ?: CoreManager.resolveBinary(this, "xray")
                     ?: throw IllegalStateException("هسته مرکزی Xray در برنامه یافت نشد.")
-                val goMemEnv = mapOf("GOMEMLIMIT" to "38MiB", "GOGC" to "30")
+                val goMemEnv = mapOf("GOMAXPROCS" to "2", "GOMEMLIMIT" to "32MiB", "GOGC" to "25")
 
                 val needAetherForChain = cfg.chainMode == "node_over_aether" &&
                     (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha") &&
@@ -337,7 +337,7 @@ class ZirgozarVpnService : VpnService() {
                         UsageStatsManager.recordDelta(this, accRx, accTx)
                         accRx = 0L; accTx = 0L
                     }
-                    if (secCounter % 5 == 0) {
+                    if (secCounter % 15 == 0) {
                         ZirgozarWidgetProvider.updateAllWidgets(this)
                     }
                     if (cfg.autoFailover && secCounter >= 45 && secCounter % 45 == 0) {
@@ -444,10 +444,10 @@ class ZirgozarVpnService : VpnService() {
             "  address: 127.0.0.1\n" +
             "  udp: 'tcp'\n" +
             "misc:\n" +
-            "  task-stack-size: 81920\n" +
+            "  task-stack-size: 40960\n" +
             "  connect-timeout: 5000\n" +
             "  read-write-timeout: 60000\n" +
-            "  log-level: warn\n"
+            "  log-level: error\n"
         )
 
         val started = TProxyService.TProxyStartService(tproxyCfg.absolutePath, pfd.fd)

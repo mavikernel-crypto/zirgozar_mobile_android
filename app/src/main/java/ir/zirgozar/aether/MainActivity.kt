@@ -638,6 +638,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun applyAiModePreset(): String {
+            val cur = AetherConfig.load(this@MainActivity)
+            val aiCfg = cur.copy(
+                activeEngine = "aether",
+                protocol = "masque",
+                transport = "h2",
+                sni = "chatgpt.com",
+                psiphon = "chain",
+                psiphonMode = "direct",
+                region = if (cur.region in listOf("DE", "NL", "US", "GB", "AT")) cur.region else "DE",
+                aiMode = true,
+                perfProfile = "low"
+            )
+            AetherConfig.save(this@MainActivity, aiCfg)
+            return aiCfg.toJson()
+        }
+
+        @JavascriptInterface
         fun runIspAutoTunerAsync() {
             bgExecutor.execute {
                 val net = NetworkProfileManager.getCurrentNetworkType(applicationContext)

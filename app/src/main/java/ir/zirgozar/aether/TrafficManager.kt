@@ -220,7 +220,7 @@ object TrafficManager {
         val traffic = load(context)
 
         val root = JSONObject()
-        root.put("log", JSONObject().put("loglevel", "info"))
+        root.put("log", JSONObject().put("loglevel", if (appCfg.liveInspector) "info" else "warning"))
 
         // Real Split-DNS + DoH/DoT + Iran DNS Presets (Local / Shecan / 403 / Radar)
         val dnsServers = JSONArray()
@@ -428,6 +428,20 @@ object TrafficManager {
             put("ip", JSONArray(privateIps))
             put("outboundTag", "direct")
         })
+
+        // 1.5. Dedicated AI Mode Routing (ChatGPT, Gemini, Claude, Grok, Perplexity, AI Studio)
+        if (appCfg.aiMode) {
+            rules.put(JSONObject().apply {
+                put("type", "field")
+                put("domain", JSONArray(listOf(
+                    "domain:openai.com", "domain:chatgpt.com", "domain:oaistatic.com", "domain:oaiusercontent.com",
+                    "domain:gemini.google.com", "domain:aistudio.google.com", "domain:generativelanguage.googleapis.com",
+                    "domain:claude.ai", "domain:anthropic.com", "domain:perplexity.ai",
+                    "domain:x.ai", "domain:grok.com", "domain:copilot.microsoft.com", "domain:poe.com"
+                )))
+                put("outboundTag", "proxy")
+            })
+        }
 
         // 2. User Shunt Rules
         for (sr in traffic.shuntRules) {

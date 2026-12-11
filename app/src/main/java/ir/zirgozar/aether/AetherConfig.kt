@@ -48,7 +48,9 @@ data class AetherConfig(
     val dnsMode: String = "doh",              // doh, dot, plain
     val iranDns: String = "localhost",        // localhost, 178.22.122.100, 10.202.10.202, 10.202.10.10
     val subKeepFilter: String = "",
-    val subDiscardFilter: String = ""
+    val subDiscardFilter: String = "",
+    val liveInspector: Boolean = false,
+    val aiMode: Boolean = true
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -95,6 +97,8 @@ data class AetherConfig(
             put("iranDns", iranDns)
             put("subKeepFilter", subKeepFilter)
             put("subDiscardFilter", subDiscardFilter)
+            put("liveInspector", liveInspector)
+            put("aiMode", aiMode)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -285,7 +289,9 @@ data class AetherConfig(
                 dnsMode = sp.getString("dnsMode", "doh") ?: "doh",
                 iranDns = sp.getString("iranDns", "localhost") ?: "localhost",
                 subKeepFilter = sp.getString("subKeepFilter", "") ?: "",
-                subDiscardFilter = sp.getString("subDiscardFilter", "") ?: ""
+                subDiscardFilter = sp.getString("subDiscardFilter", "") ?: "",
+                liveInspector = sp.getBoolean("liveInspector", false),
+                aiMode = sp.getBoolean("aiMode", true)
             )
         }
 
@@ -334,6 +340,8 @@ data class AetherConfig(
                 .putString("iranDns", cfg.iranDns)
                 .putString("subKeepFilter", cfg.subKeepFilter)
                 .putString("subDiscardFilter", cfg.subDiscardFilter)
+                .putBoolean("liveInspector", cfg.liveInspector)
+                .putBoolean("aiMode", cfg.aiMode)
                 .apply()
         }
 
@@ -382,7 +390,9 @@ data class AetherConfig(
                 dnsMode = j.optString("dnsMode", "doh"),
                 iranDns = j.optString("iranDns", "localhost"),
                 subKeepFilter = j.optString("subKeepFilter", "").trim(),
-                subDiscardFilter = j.optString("subDiscardFilter", "").trim()
+                subDiscardFilter = j.optString("subDiscardFilter", "").trim(),
+                liveInspector = j.optBoolean("liveInspector", false),
+                aiMode = j.optBoolean("aiMode", true)
             )
         }
 
