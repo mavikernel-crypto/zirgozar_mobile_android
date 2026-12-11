@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>زیرگذر موبایل — v11.8 Ultimate</title>
+<title>زیرگذر موبایل — v11.9 Apex</title>
 <script src="qr.js"></script>
 <style>
 @font-face {
@@ -268,7 +268,7 @@ pre.log-box {
       <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
       <div>
         <h1>زیرگذر موبایل</h1>
-        <span>v11.8 Ultimate • 4-Core Engine</span>
+        <span>v11.9 Apex • 4-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -319,6 +319,8 @@ pre.log-box {
       </div>
       <div id="aiUnlockGrid" style="display:none;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;"></div>
       <button id="aiRotateBtn" class="btn" style="display:none;width:100%;margin-bottom:11px;border-color:rgba(245,158,11,0.45);color:#fcd34d;background:rgba(245,158,11,0.12);" onclick="rotateAiRegion()">🔄 تغییر خودکار کشور سایفون برای بازگشایی AI</button>
+      <button id="leakTestBtn" class="action-pill" style="width:100%;margin-bottom:10px;border-color:rgba(16,185,129,0.35);color:#6ee7b7;" onclick="runLeakTest()"><span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span></button>
+      <div id="leakTestGrid" style="display:none;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:11px;"></div>
 
       <div class="telemetry-grid">
         <div class="tele-box">
@@ -976,7 +978,7 @@ pre.log-box {
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۸ Ultimate (10/10) • طراحی توسط maviamin</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — نسخه ۱۱.۹ Apex (10/10) • طراحی توسط maviamin</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب
@@ -1080,6 +1082,39 @@ window.__onAndroidEvent = function(event, data) {
       const rotBtn = document.getElementById('aiRotateBtn');
       if (rotBtn) rotBtn.style.display = 'block';
       showToast(hasFail ? 'برخی سرویس‌های AI محدودند؛ از دکمه تغییر کشور سایفون استفاده کنید' : 'عالی! تمام سرویس‌های AI و یوتیوب کاملاً باز هستند');
+    }
+  } else if (event === 'single_ping_done') {
+    const id = data && data.nodeId;
+    const ms = data ? data.ms : -1;
+    const n = (subState.nodes || []).find(x => x.id === id);
+    if (n) n.pingMs = ms;
+    renderNodes();
+    showToast(ms > 0 ? ('پینگ سرور: ' + ms + ' ms') : 'سرور پاسخ نداد (Timeout)');
+  } else if (event === 'leak_test_done') {
+    const b = document.getElementById('leakTestBtn');
+    if (b) { b.disabled = false; b.innerHTML = '<span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span>'; }
+    const grid = document.getElementById('leakTestGrid');
+    if (grid && data) {
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+      const items = [
+        { title: 'IP خروجی', obj: data.ip || {} },
+        { title: 'نشت DNS', obj: data.dns || {} },
+        { title: 'سپر IPv6', obj: data.shield || {} }
+      ];
+      items.forEach(it => {
+        const ok = !!it.obj.ok;
+        const cell = document.createElement('div');
+        cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:12px;padding:6px 4px;text-align:center;';
+        cell.innerHTML = '<div style="font-size:11.5px;font-weight:800;color:' + (ok ? '#6ee7b7' : '#fda4af') + ';">' + (ok ? '✅ ' : '⚠️ ') + esc(it.title) + '</div><div style="font-size:9.5px;color:#e2e8f0;margin-top:2px;direction:ltr;">' + esc(it.obj.label || '') + '</div><div style="font-size:9px;color:var(--muted);margin-top:1px;">' + esc(it.obj.detail || '') + '</div>';
+        grid.appendChild(cell);
+      });
+      showToast('تست نشت DNS و IP انجام شد');
+    }
+  } else if (event === 'backup_need_password') {
+    const pwd = prompt('🔒 این فایل بکاپ رمزگذاری شده است. رمز عبور را وارد کنید:', '');
+    if (pwd !== null && pwd.trim() && window.ZirgozarAndroid) {
+      ZirgozarAndroid.decryptAndImportBackup(pwd.trim());
     }
   } else if (event === 'speed_done') {
     const b = document.getElementById('speedBtn');
@@ -1427,6 +1462,12 @@ function rotateAiRegion() {
     showToast('کشور سایفون به ' + (cfg.region || 'AUTO') + ' تغییر کرد و اتصال در حال تازه‌سازی است...');
   }
 }
+function runLeakTest() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('leakTestBtn');
+  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست نشت DNS و IP...</span>'; }
+  ZirgozarAndroid.runLeakTestAsync();
+}
 function runAiUnlockCheck() {
   if (!window.ZirgozarAndroid) return;
   const b = document.getElementById('aiCheckBtn');
@@ -1488,7 +1529,12 @@ function refreshLiveConns() {
   });
 }
 
-function exportBackup() { if (window.ZirgozarAndroid) ZirgozarAndroid.exportBackup(); }
+function exportBackup() {
+  if (!window.ZirgozarAndroid) return;
+  const pwd = prompt('برای رمزنگاری بکاپ با AES-256-GCM یک رمز عبور وارد کنید (یا برای بکاپ معمولی خالی بگذارید و OK بزنید):', '');
+  if (pwd === null) return;
+  ZirgozarAndroid.exportBackupWithPassword(pwd.trim());
+}
 
 function loadNetProfiles() {
   if (!window.ZirgozarAndroid) return;
@@ -1687,6 +1733,12 @@ function refreshSub(subId) { showToast('در حال به‌روزرسانی اش
 function deleteSub(subId) { ZirgozarAndroid.deleteSubscription(subId); showToast('اشتراک حذف شد'); loadSubs(); }
 function clearNodes() { ZirgozarAndroid.clearAllNodes(); showToast('لیست سرورها پاک شد'); loadSubs(); }
 
+function pingSingleNode(ev, nodeId, btn) {
+  ev.stopPropagation();
+  if (!window.ZirgozarAndroid) return;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  ZirgozarAndroid.pingSingleNodeAsync(nodeId);
+}
 function togglePinNode(ev, nodeId) {
   ev.stopPropagation();
   if (!window.ZirgozarAndroid) return;
@@ -1711,8 +1763,10 @@ function buildNodeRow(n) {
       <div class="node-sub">${esc(n.host)}:${Number(n.port)}</div>
     </div>
     <span class="proto-tag">${esc(n.proto)}</span>
-    ${pingHtml}`;
+    ${pingHtml}
+    <button type="button" class="sping-btn" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:3px 6px;font-size:12px;cursor:pointer;color:#7dd3fc;line-height:1;" title="پینگ تکی همین سرور">📶</button>`;
   row.querySelector('.pin-btn').onclick = (ev) => togglePinNode(ev, n.id);
+  row.querySelector('.sping-btn').onclick = (ev) => pingSingleNode(ev, n.id, ev.currentTarget);
   row.onclick = () => chooseNode(n.id);
   return row;
 }

@@ -14,12 +14,24 @@ object SingBoxConfigBuilder {
                 low.startsWith("tuic://") ||
                 low.startsWith("wireguard://") ||
                 low.startsWith("wg://") ||
-                (low.contains("[interface]") && low.contains("[peer]"))
+                (low.contains("[interface]") && low.contains("[peer]")) || (t.startsWith("{") && low.contains("\"outbounds\""))
     }
 
     fun buildConfig(rawInput: String, socksPort: Int): String? {
         val text = rawInput.trim()
         val low = text.lowercase()
+        if (text.startsWith("{") && low.contains("\"outbounds\"")) {
+            return try {
+                val root = JSONObject(text)
+                root.put("inbounds", JSONArray().put(JSONObject().apply {
+                    put("type", "socks")
+                    put("tag", "socks-in")
+                    put("listen", "127.0.0.1")
+                    put("listen_port", socksPort)
+                }))
+                root.toString(2)
+            } catch (_: Throwable) { null }
+        }
         val outbound = when {
             low.startsWith("hy2://") || low.startsWith("hysteria2://") -> parseHysteria2(text)
             low.startsWith("tuic://") -> parseTuic(text)

@@ -39,6 +39,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private val bgExecutor = Executors.newCachedThreadPool()
+    @Volatile private var pendingBackupPassword: String = ""
+    @Volatile private var pendingEncryptedBackupJson: String = ""
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -66,7 +68,10 @@ class MainActivity : AppCompatActivity() {
             try {
                 val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 if (content.isNotBlank()) {
-                    if (content.trimStart().startsWith("{") && content.contains("\"ZirgozarMobile\"")) {
+                    if (BackupManager.isEncryptedBackup(content)) {
+                        pendingEncryptedBackupJson = content
+                        emitJsEvent("backup_need_password", JSONObject().put("message", "این فایل بکاپ رمزگذاری شده است؛ رمز عبور را وارد کنید."))
+                    } else if (content.trimStart().startsWith("{") && content.contains("\"ZirgozarMobile\"")) {
                         val (ok, msg) = BackupManager.importAllJson(applicationContext, content)
                         emitJsEvent("config_updated", JSONObject().put("message", msg))
                         if (ok) emitJsEvent("subs_updated", JSONObject().put("ok", true).put("message", ""))
@@ -88,9 +93,11 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) return@registerForActivityResult
         bgExecutor.execute {
             try {
-                val json = BackupManager.exportAllJson(applicationContext)
+                val pwd = pendingBackupPassword
+                pendingBackupPassword = ""
+                val json = if (pwd.isNotBlank()) BackupManager.exportEncryptedJson(applicationContext, pwd) else BackupManager.exportAllJson(applicationContext)
                 contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
-                emitJsEvent("toast", JSONObject().put("message", "بکاپ کامل تنظیمات با موفقیت ذخیره شد!"))
+                emitJsEvent("toast", JSONObject().put("message", if (pwd.isNotBlank()) "بکاپ رمزگذاری‌شده (AES-256-GCM) ذخیره شد 🔒" else "بکاپ کامل تنظیمات با موفقیت ذخیره شد!"))
             } catch (t: Throwable) {
                 emitJsEvent("toast", JSONObject().put("message", "خطا در ذخیره بکاپ: ${t.message}"))
             }
@@ -234,6 +241,12 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         webView.resumeTimers()
         webView.onResume()
+        if (AppUpdater.isDownloading) {
+            emitJsEvent("app_update_progress", AppUpdater.getProgressJson())
+        } else if (AppUpdater.readyApkPath.isNotEmpty()) {
+            emitJsEvent("app_update_progress", AppUpdater.getProgressJson())
+            AppUpdater.launchInstallerIfReady(this)
+        }
     }
 
     override fun onDestroy() {
@@ -400,7 +413,7 @@ class MainActivity : AppCompatActivity() {
                     ContextCompat.startForegroundService(
                         this@MainActivity,
                         Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
-                            action = ZirgozarVpnService.ACTION_START
+                            action = ZirgozarVpnService.ACTION_RECONNECT
                         }
                     )
                 }
@@ -612,8 +625,49 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun exportBackup() {
+            pendingBackupPassword = ""
             runOnUiThread {
                 backupExportLauncher.launch("zirgozar-mobile-backup.json")
+            }
+        }
+
+        @JavascriptInterface
+        fun exportBackupWithPassword(password: String) {
+            pendingBackupPassword = password
+            runOnUiThread {
+                val fname = if (password.isNotBlank()) "zirgozar-backup-encrypted.zbak.json" else "zirgozar-mobile-backup.json"
+                backupExportLauncher.launch(fname)
+            }
+        }
+
+        @JavascriptInterface
+        fun decryptAndImportBackup(password: String) {
+            val raw = pendingEncryptedBackupJson
+            if (raw.isBlank()) {
+                emitJsEvent("toast", JSONObject().put("message", "فایل بکاپ رمزگذاری‌شده‌ای در حافظه نیست."))
+                return
+            }
+            bgExecutor.execute {
+                val (ok, msg) = BackupManager.importEncryptedJson(applicationContext, raw, password)
+                if (ok) pendingEncryptedBackupJson = ""
+                emitJsEvent("config_updated", JSONObject().put("message", msg))
+                if (ok) emitJsEvent("subs_updated", JSONObject().put("ok", true).put("message", ""))
+            }
+        }
+
+        @JavascriptInterface
+        fun pingSingleNodeAsync(nodeId: String) {
+            bgExecutor.execute {
+                val ms = SubscriptionManager.pingSingleNode(applicationContext, nodeId)
+                emitJsEvent("single_ping_done", JSONObject().put("nodeId", nodeId).put("ms", ms))
+            }
+        }
+
+        @JavascriptInterface
+        fun runLeakTestAsync() {
+            bgExecutor.execute {
+                val res = LeakChecker.runCheck(applicationContext)
+                emitJsEvent("leak_test_done", res)
             }
         }
 

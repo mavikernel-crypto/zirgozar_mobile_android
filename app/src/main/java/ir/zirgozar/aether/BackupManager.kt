@@ -1,15 +1,78 @@
 package ir.zirgozar.aether
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 object BackupManager {
+
+    private const val ENC_MAGIC = "ZirgozarEncryptedBackup"
+    private const val PBKDF2_ITERS = 100_000
+
+    fun isEncryptedBackup(raw: String): Boolean {
+        val t = raw.trim()
+        return t.startsWith("{") && t.contains(""$ENC_MAGIC"")
+    }
+
+    private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
+        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERS, 256)
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val keyBytes = factory.generateSecret(spec).encoded
+        return SecretKeySpec(keyBytes, "AES")
+    }
+
+    fun exportEncryptedJson(context: Context, password: String): String {
+        val plain = exportAllJson(context)
+        if (password.isBlank()) return plain
+        val rng = SecureRandom()
+        val salt = ByteArray(16).also { rng.nextBytes(it) }
+        val iv = ByteArray(12).also { rng.nextBytes(it) }
+        val key = deriveKey(password, salt)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return JSONObject().apply {
+            put("app", ENC_MAGIC)
+            put("kdf", "PBKDF2WithHmacSHA256")
+            put("cipher", "AES-256-GCM")
+            put("iters", PBKDF2_ITERS)
+            put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+            put("data", Base64.encodeToString(ct, Base64.NO_WRAP))
+        }.toString(2)
+    }
+
+    fun importEncryptedJson(context: Context, rawJson: String, password: String): Pair<Boolean, String> {
+        if (password.isBlank()) return Pair(false, "این فایل بکاپ رمزگذاری شده است؛ لطفاً رمز عبور را وارد کنید.")
+        return try {
+            val env = JSONObject(rawJson)
+            if (env.optString("app") != ENC_MAGIC) {
+                return importAllJson(context, rawJson)
+            }
+            val salt = Base64.decode(env.getString("salt"), Base64.DEFAULT)
+            val iv = Base64.decode(env.getString("iv"), Base64.DEFAULT)
+            val ct = Base64.decode(env.getString("data"), Base64.DEFAULT)
+            val key = deriveKey(password, salt)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            val plain = String(cipher.doFinal(ct), Charsets.UTF_8)
+            importAllJson(context, plain)
+        } catch (_: Throwable) {
+            Pair(false, "رمز عبور اشتباه است یا فایل بکاپ رمزنگاری‌شده خراب است.")
+        }
+    }
 
     fun exportAllJson(context: Context): String {
         val root = JSONObject().apply {
             put("app", "ZirgozarMobile")
-            put("version", 10)
+            put("version", 11)
             put("developer", "maviamin")
             put("exportedAt", System.currentTimeMillis())
             put("config", JSONObject(AetherConfig.load(context).toJson()))

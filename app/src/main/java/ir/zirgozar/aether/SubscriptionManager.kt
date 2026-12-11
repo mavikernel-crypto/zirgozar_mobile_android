@@ -285,7 +285,7 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.8")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/11.9")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -358,6 +358,17 @@ object SubscriptionManager {
         saveSources(context, loadSources(context).map { it.copy(nodeCount = 0) })
     }
 
+    fun pingSingleNode(context: Context, nodeId: String): Int {
+        val nodes = loadNodes(context)
+        val idx = nodes.indexOfFirst { it.id == nodeId }
+        if (idx < 0) return -1
+        val node = nodes[idx]
+        val ms = measureTcpPing(node.host, node.port)
+        nodes[idx] = node.copy(pingMs = ms)
+        saveNodes(context, nodes)
+        return ms
+    }
+
     fun pingAllNodes(context: Context): Int {
         val nodes = loadActiveNodes(context)
         if (nodes.isEmpty()) return 0
@@ -376,7 +387,7 @@ object SubscriptionManager {
 
     fun selectFastestNode(context: Context): ProxyNode? {
         pingAllNodes(context)
-        val nodes = loadNodes(context)
+        val nodes = loadActiveNodes(context)
         val best = nodes.firstOrNull { it.pingMs > 0 } ?: nodes.firstOrNull() ?: return null
         activateNode(context, best.id)
         return best
@@ -393,6 +404,12 @@ object SubscriptionManager {
         val node = loadNodes(context).find { it.id == nodeId } ?: return null
         val cur = AetherConfig.load(context)
         when {
+            node.proto == "CLASH-YAML" -> {
+                AetherConfig.save(context, cur.copy(activeEngine = "mihomo", mihomoConfig = node.link, customNodeLink = node.link, selectedNodeLabel = node.name))
+            }
+            node.proto == "SINGBOX-JSON" -> {
+                AetherConfig.save(context, cur.copy(activeEngine = "singbox", customNodeLink = node.link, selectedNodeLabel = node.name))
+            }
             node.link.startsWith("aether://", ignoreCase = true) -> {
                 val parsed = AetherConfig.parseAetherUri(node.link, cur) ?: return null
                 AetherConfig.save(context, parsed.copy(selectedNodeLabel = node.name))
@@ -474,7 +491,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.8")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.9")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)
@@ -513,6 +530,31 @@ object SubscriptionManager {
     }
 
     private fun parseSubscriptionBody(subId: String, raw: String): List<ProxyNode> {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{") && trimmed.contains("\"outbounds\"")) {
+            return listOf(ProxyNode(
+                id = "sb_" + UUID.randomUUID().toString().take(8),
+                subId = subId,
+                name = "Sing-box JSON Profile",
+                flag = "📦",
+                proto = "SINGBOX-JSON",
+                host = "1.1.1.1",
+                port = 443,
+                link = trimmed
+            ))
+        }
+        if (trimmed.contains("proxies:") && (trimmed.contains("proxy-groups:") || trimmed.contains("type:"))) {
+            return listOf(ProxyNode(
+                id = "clash_" + UUID.randomUUID().toString().take(8),
+                subId = subId,
+                name = "Clash / Mihomo YAML Profile",
+                flag = "🌐",
+                proto = "CLASH-YAML",
+                host = "1.1.1.1",
+                port = 443,
+                link = trimmed
+            ))
+        }
         val schemes = listOf("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hysteria2://", "tuic://", "wireguard://", "wg://", "aether://")
         val text = if (schemes.any { raw.contains(it, ignoreCase = true) }) {
             raw
