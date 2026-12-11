@@ -216,6 +216,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == "ir.zirgozar.aether.SHORTCUT_TOGGLE") {
+            toggleVpnInternal()
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         webView.onPause()
