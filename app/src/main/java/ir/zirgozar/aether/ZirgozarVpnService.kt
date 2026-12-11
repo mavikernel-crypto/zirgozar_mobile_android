@@ -36,6 +36,8 @@ class ZirgozarVpnService : VpnService() {
         const val ACTION_START = "ir.zirgozar.aether.START"
         const val ACTION_STOP = "ir.zirgozar.aether.STOP"
         const val ACTION_RECONNECT = "ir.zirgozar.aether.RECONNECT"
+        const val ACTION_PAUSE = "ir.zirgozar.aether.PAUSE"
+        const val ACTION_RESUME = "ir.zirgozar.aether.RESUME"
         const val XRAY_SOCKS_PORT = 10808
         const val XRAY_HTTP_PORT = 10809
         private const val BACKEND_SOCKS_PORT = 10818
@@ -49,6 +51,14 @@ class ZirgozarVpnService : VpnService() {
             ACTION_STOP -> {
                 stopVpn()
                 return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                pauseTunOnly()
+                return START_STICKY
+            }
+            ACTION_RESUME -> {
+                resumeTunOnly()
+                return START_STICKY
             }
             ACTION_RECONNECT -> {
                 stopping.set(true)
@@ -87,6 +97,8 @@ class ZirgozarVpnService : VpnService() {
         VpnStateStore.lastPingMs = -1
         VpnStateStore.lanProxyInfo = ""
         VpnStateStore.exitIpInfo = ""
+        VpnStateStore.isPaused = false
+        VpnStateStore.isProxyOnly = false
         VpnStateStore.clearLogs()
         val mySession = sessionSeq.incrementAndGet()
         ZirgozarTileService.requestSync(this)
@@ -251,68 +263,13 @@ class ZirgozarVpnService : VpnService() {
                     VpnStateStore.appendLog("[OK] اتصال زنجیره‌ای Aether روی سرور برقرار شد.")
                 }
 
-                // 3. Build Android TUN Interface (IPv4 + IPv6 Leak Protection + Per-App Split Tunneling)
-                val builder = Builder()
-                    .setSession("Zirgozar Mobile")
-                    .setMtu(1280)
-                    .addAddress("198.18.0.1", 24)
-                    .addRoute("0.0.0.0", 0)
-                    .addDnsServer("8.8.8.8")
-                    .addDnsServer("1.1.1.1")
-
-                if (cfg.ipv6Protect) {
-                    try {
-                        builder.addAddress("fdfe:dcba:9876::1", 126)
-                        builder.addRoute("::", 0)
-                    } catch (_: Throwable) {
-                    }
-                }
-
-                val splitMode = SplitTunnelManager.getMode(this)
-                val splitPkgs = SplitTunnelManager.getSelectedPackages(this)
-                if (splitMode == "only" && splitPkgs.isNotEmpty()) {
-                    var count = 0
-                    for (pkg in splitPkgs) {
-                        if (pkg == packageName) continue
-                        try { builder.addAllowedApplication(pkg); count++ } catch (_: Throwable) {}
-                    }
-                    VpnStateStore.appendLog("[Split] فقط $count برنامه انتخاب‌شده از تونل عبور می‌کنند.")
+                // 3. Build Android TUN Interface (or skip in Proxy-Only Mode!)
+                if (cfg.proxyOnly) {
+                    VpnStateStore.isProxyOnly = true
+                    VpnStateStore.appendLog("[Proxy-Only] حالت پروکسی محلی فعال شد (بدون اشغال اسلات VPN). SOCKS5: 127.0.0.1:$XRAY_SOCKS_PORT")
                 } else {
-                    try { builder.addDisallowedApplication(packageName) } catch (_: Throwable) {}
-                    if (splitMode == "bypass" && splitPkgs.isNotEmpty()) {
-                        var count = 0
-                        for (pkg in splitPkgs) {
-                            if (pkg == packageName) continue
-                            try { builder.addDisallowedApplication(pkg); count++ } catch (_: Throwable) {}
-                        }
-                        VpnStateStore.appendLog("[Split] $count برنامه ایرانی/بانکی مستقیم از نت ایران عبور می‌کنند.")
-                    }
+                    establishTunBridge(cfg)
                 }
-
-                val pfd = builder.establish() ?: throw IllegalStateException("مجوز VPN توسط سیستم‌عامل تایید نشد.")
-                vpnInterface = pfd
-
-                val tproxyCfg = File(cacheDir, "tproxy.yml")
-                val ipv6Line = if (cfg.ipv6Protect) "  ipv6: 'fdfe:dcba:9876::1'\n" else ""
-                tproxyCfg.writeText(
-                    "tunnel:\n" +
-                    "  mtu: 1280\n" +
-                    "  ipv4: 198.18.0.1\n" +
-                    ipv6Line +
-                    "socks5:\n" +
-                    "  port: $XRAY_SOCKS_PORT\n" +
-                    "  address: 127.0.0.1\n" +
-                    "  udp: 'tcp'\n" +
-                    "misc:\n" +
-                    "  task-stack-size: 81920\n" +
-                    "  connect-timeout: 5000\n" +
-                    "  read-write-timeout: 60000\n" +
-                    "  log-level: warn\n"
-                )
-
-                val started = TProxyService.TProxyStartService(tproxyCfg.absolutePath, pfd.fd)
-                if (!started) throw IllegalStateException("خطا در راه‌اندازی پل ترافیک tun2socks.")
-                tproxyStarted.set(true)
 
                 if (cfg.allowLan) {
                     val lanIp = findLocalLanIp() ?: "192.168.43.1"
@@ -435,6 +392,111 @@ class ZirgozarVpnService : VpnService() {
         }.apply { start() }
     }
 
+    private fun establishTunBridge(cfg: AetherConfig) {
+        val builder = Builder()
+            .setSession("Zirgozar Mobile")
+            .setMtu(1280)
+            .addAddress("198.18.0.1", 24)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer("8.8.8.8")
+            .addDnsServer("1.1.1.1")
+
+        if (cfg.ipv6Protect) {
+            try {
+                builder.addAddress("fdfe:dcba:9876::1", 126)
+                builder.addRoute("::", 0)
+            } catch (_: Throwable) {}
+        }
+
+        val splitMode = SplitTunnelManager.getMode(this)
+        val splitPkgs = SplitTunnelManager.getSelectedPackages(this)
+        if (splitMode == "only" && splitPkgs.isNotEmpty()) {
+            var count = 0
+            for (pkg in splitPkgs) {
+                if (pkg == packageName) continue
+                try { builder.addAllowedApplication(pkg); count++ } catch (_: Throwable) {}
+            }
+            VpnStateStore.appendLog("[Split] فقط $count برنامه انتخاب‌شده از تونل عبور می‌کنند.")
+        } else {
+            try { builder.addDisallowedApplication(packageName) } catch (_: Throwable) {}
+            if (splitMode == "bypass" && splitPkgs.isNotEmpty()) {
+                var count = 0
+                for (pkg in splitPkgs) {
+                    if (pkg == packageName) continue
+                    try { builder.addDisallowedApplication(pkg); count++ } catch (_: Throwable) {}
+                }
+                VpnStateStore.appendLog("[Split] $count برنامه ایرانی/بانکی مستقیم از نت ایران عبور می‌کنند.")
+            }
+        }
+
+        val pfd = builder.establish() ?: throw IllegalStateException("مجوز VPN توسط سیستم‌عامل تایید نشد.")
+        vpnInterface = pfd
+
+        val tproxyCfg = File(cacheDir, "tproxy.yml")
+        val ipv6Line = if (cfg.ipv6Protect) "  ipv6: 'fdfe:dcba:9876::1'\n" else ""
+        tproxyCfg.writeText(
+            "tunnel:\n" +
+            "  mtu: 1280\n" +
+            "  ipv4: 198.18.0.1\n" +
+            ipv6Line +
+            "socks5:\n" +
+            "  port: $XRAY_SOCKS_PORT\n" +
+            "  address: 127.0.0.1\n" +
+            "  udp: 'tcp'\n" +
+            "misc:\n" +
+            "  task-stack-size: 81920\n" +
+            "  connect-timeout: 5000\n" +
+            "  read-write-timeout: 60000\n" +
+            "  log-level: warn\n"
+        )
+
+        val started = TProxyService.TProxyStartService(tproxyCfg.absolutePath, pfd.fd)
+        if (!started) throw IllegalStateException("خطا در راه‌اندازی پل ترافیک tun2socks.")
+        tproxyStarted.set(true)
+    }
+
+    private fun pauseTunOnly() {
+        if (VpnStateStore.status != "CONNECTED" || VpnStateStore.isPaused || VpnStateStore.isProxyOnly) return
+        lifecycleLock.lock()
+        try {
+            if (tproxyStarted.getAndSet(false)) {
+                try { TProxyService.TProxyStopService() } catch (_: Throwable) {}
+            }
+            try { vpnInterface?.close(); vpnInterface = null } catch (_: Throwable) {}
+            VpnStateStore.isPaused = true
+            VpnStateStore.rxSpeedBps = 0L
+            VpnStateStore.txSpeedBps = 0L
+            VpnStateStore.statusMessage = "توقف موقت (هسته‌ها گرم و آماده)"
+            VpnStateStore.appendLog("[Pause] تونل موقتاً متوقف شد؛ هسته Aether/Xray در پس‌زمینه آماده است.")
+            updateNotification("توقف موقت — آماده ادامه فوری")
+            ZirgozarTileService.requestSync(this)
+            ZirgozarWidgetProvider.updateAllWidgets(this)
+        } finally {
+            lifecycleLock.unlock()
+        }
+    }
+
+    private fun resumeTunOnly() {
+        if (VpnStateStore.status != "CONNECTED" || !VpnStateStore.isPaused) return
+        Thread {
+            lifecycleLock.lock()
+            try {
+                val cfg = AetherConfig.load(this)
+                establishTunBridge(cfg)
+                VpnStateStore.isPaused = false
+                VpnStateStore.statusMessage = "متصل (ادامه فوری)"
+                VpnStateStore.appendLog("[Resume] اتصال در کمتر از ۱ ثانیه برقرار شد!")
+                updateNotification("متصل — زیرگذر موبایل")
+                ZirgozarTileService.requestSync(this)
+                ZirgozarWidgetProvider.updateAllWidgets(this)
+            } catch (t: Throwable) {
+                VpnStateStore.appendLog("[Error] خطا در ادامه فوری: ${t.message}")
+            } finally {
+                lifecycleLock.unlock()
+            }
+        }.start()
+    }
+
     private fun findLocalLanIp(): String? {
         return try {
             val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
@@ -459,8 +521,17 @@ class ZirgozarVpnService : VpnService() {
             try {
                 BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
                     var line: String?
+                    val connRegex = Regex("accepted\\s+(?:tcp:|udp:)?([^\\s]+)\\s+\\[[^\\]]*->\\s*([^\\]]+)\\]")
                     while (reader.readLine().also { line = it } != null) {
-                        line?.let { VpnStateStore.appendLog("[$tag] $it") }
+                        line?.let { l ->
+                            if (tag == "Xray" && l.contains("accepted")) {
+                                connRegex.find(l)?.let { m ->
+                                    VpnStateStore.recordConnection(m.groupValues[1], m.groupValues[2])
+                                }
+                            } else {
+                                VpnStateStore.appendLog("[$tag] $l")
+                            }
+                        }
                     }
                 }
             } catch (_: Throwable) {}

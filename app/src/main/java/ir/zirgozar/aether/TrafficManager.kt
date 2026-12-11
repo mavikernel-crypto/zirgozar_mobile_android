@@ -220,20 +220,25 @@ object TrafficManager {
         val traffic = load(context)
 
         val root = JSONObject()
-        root.put("log", JSONObject().put("loglevel", "warning"))
+        root.put("log", JSONObject().put("loglevel", "info"))
 
-        // Real Split-DNS: Iranian domains resolve cleanly via direct DNS, foreign domains resolve safely
+        // Real Split-DNS + DoH/DoT + Iran DNS Presets (Local / Shecan / 403 / Radar)
         val dnsServers = JSONArray()
         if (traffic.routeIr) {
             val irDnsDoms = mutableListOf("regexp:.*\\.ir$")
             if (hasGeoSite) irDnsDoms.add(0, "geosite:ir")
             dnsServers.put(JSONObject().apply {
-                put("address", "localhost")
+                put("address", appCfg.iranDns.ifBlank { "localhost" })
                 put("domains", JSONArray(irDnsDoms))
                 put("skipFallback", true)
             })
         }
-        dnsServers.put("8.8.8.8")
+        val foreignDns = when (appCfg.dnsMode) {
+            "doh" -> "https+local://1.1.1.1/dns-query"
+            "dot" -> "tls://8.8.8.8"
+            else -> "8.8.8.8"
+        }
+        dnsServers.put(foreignDns)
         root.put("dns", JSONObject().apply {
             put("servers", dnsServers)
             put("queryStrategy", "UseIPv4")
@@ -329,13 +334,56 @@ object TrafficManager {
             })
         }
 
+        fun applyGlobalTweaks(ob: JSONObject) {
+            if (ob.optString("protocol") in listOf("vless", "vmess", "trojan", "shadowsocks")) {
+                if (appCfg.globalFragment && !isNodeOverAether) {
+                    val ss = ob.optJSONObject("streamSettings") ?: JSONObject().also { ob.put("streamSettings", it) }
+                    val sock = ss.optJSONObject("sockopt") ?: JSONObject().also { ss.put("sockopt", it) }
+                    sock.put("dialerProxy", "frag-out")
+                }
+                if (appCfg.globalMux) {
+                    ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
+                }
+            }
+        }
+        applyGlobalTweaks(proxyOutbound)
+
+        val useBalancer = appCfg.loadBalanceMode in listOf("leastPing", "leastLoad") &&
+            (appCfg.activeEngine == "xray" || appCfg.activeEngine == "patterniha") &&
+            !isNodeOverAether && !isAetherOverNode
+        val lbOutbounds = mutableListOf<JSONObject>()
+        if (useBalancer) {
+            val topNodes = SubscriptionManager.loadNodes(context)
+                .filter { it.proto in listOf("VLESS", "VMESS", "TROJAN", "SS") }
+                .take(4)
+            topNodes.forEachIndexed { idx, node ->
+                parseXrayOutbound(node.link)?.let { ob ->
+                    ob.put("tag", "lb-$idx")
+                    applyGlobalTweaks(ob)
+                    lbOutbounds.add(ob)
+                }
+            }
+        }
+
         val outbounds = JSONArray().apply {
             put(proxyOutbound)
+            lbOutbounds.forEach { put(it) }
             if (isNodeOverAether) {
                 put(socksBackendOutbound(backendSocksPort).put("tag", "aether-entry"))
             }
             if (isAetherOverNode && parsedCustom != null) {
                 put(JSONObject(parsedCustom.toString()).put("tag", "chain-up-out"))
+            }
+            if (appCfg.globalFragment) {
+                put(JSONObject().apply {
+                    put("tag", "frag-out")
+                    put("protocol", "freedom")
+                    put("settings", JSONObject().put("fragment", JSONObject().apply {
+                        put("packets", "tlshello")
+                        put("length", "10-20")
+                        put("interval", "10-20")
+                    }))
+                })
             }
             put(JSONObject().apply {
                 put("tag", "direct")
@@ -349,6 +397,18 @@ object TrafficManager {
             })
         }
         root.put("outbounds", outbounds)
+
+        if (lbOutbounds.size >= 2) {
+            root.put("burstObservatory", JSONObject().apply {
+                put("subjectSelector", JSONArray(listOf("lb-")))
+                put("pingConfig", JSONObject().apply {
+                    put("destination", "https://www.gstatic.com/generate_204")
+                    put("interval", "30s")
+                    put("sampling", 2)
+                    put("timeout", "4s")
+                })
+            })
+        }
 
         val rules = JSONArray()
 
@@ -478,19 +538,64 @@ object TrafficManager {
             }
         }
 
-        // 9. Catch-all -> proxy
+        // 9. Catch-all -> balancer (if Load Balancing active) or proxy
         rules.put(JSONObject().apply {
             put("type", "field")
             put("port", "0-65535")
-            put("outboundTag", "proxy")
+            if (lbOutbounds.size >= 2) put("balancerTag", "lb-pool") else put("outboundTag", "proxy")
         })
 
-        root.put("routing", JSONObject().apply {
+        val routingObj = JSONObject().apply {
             put("domainStrategy", "IPIfNonMatch")
             put("rules", rules)
-        })
+            if (lbOutbounds.size >= 2) {
+                put("balancers", JSONArray().put(JSONObject().apply {
+                    put("tag", "lb-pool")
+                    put("selector", JSONArray(listOf("lb-")))
+                    put("strategy", JSONObject().put("type", appCfg.loadBalanceMode))
+                }))
+            }
+        }
+        root.put("routing", routingObj)
 
         return root.toString(2)
+    }
+
+
+    fun testDomainRoute(context: Context, rawQuery: String): String {
+        val q = rawQuery.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore("/").substringBefore(":")
+        if (q.isEmpty()) {
+            return JSONObject().put("action", "UNKNOWN").put("reason", "لطفاً یک دامنه یا IP معتبر وارد کنید.").toString()
+        }
+        val traffic = load(context)
+        fun matchDom(rule: String): Boolean {
+            val r = rule.trim().lowercase()
+            return when {
+                r.startsWith("domain:") -> { val d = r.removePrefix("domain:"); q == d || q.endsWith(".$d") }
+                r.startsWith("full:") -> q == r.removePrefix("full:")
+                r.startsWith("keyword:") -> q.contains(r.removePrefix("keyword:"))
+                else -> q == r || q.endsWith(".$r")
+            }
+        }
+        if (q.startsWith("10.") || q.startsWith("192.168.") || q.startsWith("127.") || q.startsWith("172.16.")) {
+            return JSONObject().put("action", "DIRECT").put("reason", "آدرس شبکه محلی (Private IP)").toString()
+        }
+        for (sr in traffic.shuntRules) {
+            if (sr.domains.any { matchDom(it) } || sr.ips.any { q.startsWith(it.substringBefore("/")) }) {
+                return JSONObject().put("action", sr.action.uppercase()).put("reason", "قانون اختصاصی: ${sr.remarks}").toString()
+            }
+        }
+        if (traffic.directDomains.any { matchDom(it) } || traffic.directIps.any { q.startsWith(it.substringBefore("/")) }) {
+            return JSONObject().put("action", "DIRECT").put("reason", "لیست دامنه‌ها/IPهای مستقیم کاربر").toString()
+        }
+        val adList = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "admob.com", "yektanet.com", "tapsell.ir", "adivery.com", "sabavision.com")
+        if (traffic.blockAds && adList.any { q == it || q.endsWith(".$it") }) {
+            return JSONObject().put("action", "BLOCK").put("reason", "مسدودکننده تبلیغات (AdBlock)").toString()
+        }
+        if (traffic.routeIr && (q.endsWith(".ir") || listOf("digikala.com", "snapp.ir", "aparat.com", "divar.ir", "torob.com", "filimo.com", "namava.ir", "shaparak.ir", "bmi.ir", "bankmellat.ir").any { q == it || q.endsWith(".$it") })) {
+            return JSONObject().put("action", "DIRECT").put("reason", "تفکیک هوشمند ترافیک ایران (geosite:ir)").toString()
+        }
+        return JSONObject().put("action", "PROXY").put("reason", "مسیر پیش‌فرض اینترنت آزاد (تونل VPN)").toString()
     }
 
     private fun filterGeoSiteToken(token: String, hasGeoSite: Boolean, hasFullGeoSite: Boolean): Boolean {

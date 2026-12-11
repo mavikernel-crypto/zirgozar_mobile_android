@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1030
-val vName = (project.findProperty("versionNameOverride") as String?) ?: "10.3.0"
+val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1100
+val vName = (project.findProperty("versionNameOverride") as String?) ?: "11.0.0"
 
 android {
     namespace = "ir.zirgozar.aether"
@@ -66,4 +66,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    implementation("androidx.biometric:biometric:1.1.0")
 }

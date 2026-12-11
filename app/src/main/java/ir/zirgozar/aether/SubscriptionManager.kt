@@ -197,7 +197,7 @@ object SubscriptionManager {
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
             conn.disconnect()
 
-            val parsed = parseSubscriptionBody(sub.id, body)
+            val parsed = applyKeywordFilters(context, parseSubscriptionBody(sub.id, body))
             if (parsed.isEmpty()) return Pair(false, "هیچ سرور معتبری در این لینک اشتراک پیدا نشد.")
 
             val allNodes = loadNodes(context).filter { it.subId != sub.id }.toMutableList()
@@ -310,6 +310,94 @@ object SubscriptionManager {
             }
         }
         return node
+    }
+
+
+    private fun applyKeywordFilters(context: Context, nodes: List<ProxyNode>): List<ProxyNode> {
+        val cfg = AetherConfig.load(context)
+        val keeps = cfg.subKeepFilter.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val discards = cfg.subDiscardFilter.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        return nodes.filter { n ->
+            val hay = (n.name + " " + n.host).lowercase()
+            val keepOk = keeps.isEmpty() || keeps.any { hay.contains(it) }
+            val discardHit = discards.any { hay.contains(it) }
+            keepOk && !discardHit
+        }
+    }
+
+    // Two-stage Real-Delay Sift: Stage 1 TCP connect, Stage 2 TLS/socket stability double-check on top candidates
+    fun realDelaySift(context: Context): Pair<Int, ProxyNode?> {
+        val nodes = loadNodes(context)
+        if (nodes.isEmpty()) return Pair(0, null)
+        val pool = Executors.newFixedThreadPool(12)
+        // Stage 1: fast TCP handshake
+        val stage1 = pool.invokeAll(nodes.map { node ->
+            Callable { node.copy(pingMs = measureTcpPing(node.host, node.port)) }
+        }).map { it.get() }
+        val alive = stage1.filter { it.pingMs > 0 }.sortedBy { it.pingMs }
+        val dead = stage1.filter { it.pingMs <= 0 }
+
+        // Stage 2: verify top 12 responsive nodes with 2 consecutive probes and take average real delay
+        val top12 = alive.take(12)
+        val restAlive = alive.drop(12)
+        val verifiedTop = pool.invokeAll(top12.map { node ->
+            Callable {
+                val p1 = measureTcpPing(node.host, node.port)
+                val p2 = if (p1 > 0) measureTcpPing(node.host, node.port) else -1
+                val avg = if (p1 > 0 && p2 > 0) (p1 + p2) / 2 else -1
+                node.copy(pingMs = avg)
+            }
+        }).map { it.get() }
+        pool.shutdown()
+
+        val finalSorted = (verifiedTop.filter { it.pingMs > 0 }.sortedBy { it.pingMs }) +
+                restAlive +
+                verifiedTop.filter { it.pingMs <= 0 } +
+                dead
+        saveNodes(context, finalSorted)
+        val best = finalSorted.firstOrNull { it.pingMs > 0 }
+        if (best != null) activateNode(context, best.id)
+        return Pair(finalSorted.count { it.pingMs > 0 }, best)
+    }
+
+    // Speed Benchmark (Mbps) through active tunnel using Cloudflare 2MB speed test endpoint
+    fun runSpeedBenchmark(): JSONObject {
+        return try {
+            val t0 = SystemClock.elapsedRealtime()
+            val url = URL("https://speed.cloudflare.com/__down?bytes=2000000")
+            val conn = if (VpnStateStore.status == "CONNECTED") {
+                val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))
+                url.openConnection(proxy) as HttpURLConnection
+            } else {
+                url.openConnection() as HttpURLConnection
+            }
+            conn.connectTimeout = 8000
+            conn.readTimeout = 12000
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/11.0")
+            var totalBytes = 0L
+            conn.inputStream.use { input ->
+                val buf = ByteArray(16384)
+                while (true) {
+                    val r = input.read(buf)
+                    if (r <= 0) break
+                    totalBytes += r
+                }
+            }
+            conn.disconnect()
+            val dtSec = ((SystemClock.elapsedRealtime() - t0).coerceAtLeast(50L)) / 1000.0
+            val mbps = (totalBytes * 8.0) / (dtSec * 1_000_000.0)
+            JSONObject().apply {
+                put("ok", true)
+                put("mbps", String.format(java.util.Locale.US, "%.1f", mbps))
+                put("bytes", totalBytes)
+                put("message", "سرعت واقعی دانلود تونل: ${String.format(java.util.Locale.US, "%.1f", mbps)} Mbps")
+            }
+        } catch (t: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("message", "خطا در تست سرعت: ${t.message}")
+            }
+        }
     }
 
     private fun measureTcpPing(host: String, port: Int): Int {

@@ -23,20 +23,32 @@ data class AetherConfig(
     val innerPeer: String = "",
     val sni: String = "chatgpt.com",
     val remark: String = "111111",
-    val psiphon: String = "chain",            // off, chain, reverse, only
-    val psiphonMode: String = "direct",       // auto, direct, cdn
-    val region: String = "DE",                // DE, NL, US, GB, AT, FR, CH, SE, CA, SG, JP, ""
-    val tor: String = "off",                  // off, chain, reverse, only
+    val psiphon: String = "chain",
+    val psiphonMode: String = "direct",
+    val region: String = "DE",
+    val tor: String = "off",
+    val torBridges: String = "",
     val allowLan: Boolean = false,
     val lanUser: String = "",
     val lanPass: String = "",
     val autoFailover: Boolean = true,
     val ipv6Protect: Boolean = true,
     val autoUpdate24h: Boolean = true,
-    val githubRepo: String = "aminjamalibme-pixel/zirgozar-mobile",
+    val githubRepo: String = DEFAULT_GITHUB_REPO,
     val perfProfile: String = "low",
     val privacyShield: Boolean = false,
-    val chainMode: String = "off"
+    val chainMode: String = "off",
+    val proxyOnly: Boolean = false,
+    val startOnBoot: Boolean = false,
+    val biometricLock: Boolean = false,
+    val themeMode: String = "cinema",
+    val globalFragment: Boolean = false,
+    val globalMux: Boolean = false,
+    val loadBalanceMode: String = "off",      // off, leastPing, leastLoad
+    val dnsMode: String = "doh",              // doh, dot, plain
+    val iranDns: String = "localhost",        // localhost, 178.22.122.100, 10.202.10.202, 10.202.10.10
+    val subKeepFilter: String = "",
+    val subDiscardFilter: String = ""
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -61,6 +73,7 @@ data class AetherConfig(
             put("psiphonMode", psiphonMode)
             put("region", region)
             put("tor", tor)
+            put("torBridges", torBridges)
             put("allowLan", allowLan)
             put("lanUser", lanUser)
             put("lanPass", lanPass)
@@ -71,6 +84,17 @@ data class AetherConfig(
             put("perfProfile", perfProfile)
             put("privacyShield", privacyShield)
             put("chainMode", chainMode)
+            put("proxyOnly", proxyOnly)
+            put("startOnBoot", startOnBoot)
+            put("biometricLock", biometricLock)
+            put("themeMode", themeMode)
+            put("globalFragment", globalFragment)
+            put("globalMux", globalMux)
+            put("loadBalanceMode", loadBalanceMode)
+            put("dnsMode", dnsMode)
+            put("iranDns", iranDns)
+            put("subKeepFilter", subKeepFilter)
+            put("subDiscardFilter", subDiscardFilter)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -90,9 +114,7 @@ data class AetherConfig(
             if (psiphonMode.isNotBlank()) sb.append("&psiphon_mode=").append(Uri.encode(psiphonMode))
             if (region.isNotBlank()) sb.append("&region=").append(Uri.encode(region.trim().uppercase()))
         }
-        if (tor.isNotBlank() && tor != "off") {
-            sb.append("&tor=").append(Uri.encode(tor))
-        }
+        if (tor.isNotBlank() && tor != "off") sb.append("&tor=").append(Uri.encode(tor))
         if (fragment) sb.append("&fragment=1")
         if (ech) sb.append("&ech=1")
         if (peer.isNotBlank() && protocol !in listOf("masque", "wg")) sb.append("&outer=").append(Uri.encode(peer.trim()))
@@ -114,7 +136,6 @@ data class AetherConfig(
         val effPsiphon = if (forceScanOnly) "off" else psiphon.lowercase()
         val effTor = if (forceScanOnly) "off" else tor.lowercase()
 
-        // Match Zirgozar 5.9.19-r2 bind logic: if Psiphon or Tor is in chain mode, it owns socksPort and WARP binds auxPort
         val mainBind = if (effPsiphon == "chain" || effTor == "chain") "127.0.0.1:$auxPort" else "127.0.0.1:$socksPort"
         val carrierBind = if ((effTor == "chain" && effPsiphon == "reverse") || (effTor == "reverse" && effPsiphon == "chain")) {
             "127.0.0.1:0"
@@ -161,50 +182,33 @@ data class AetherConfig(
         }
         if (ciphers.isNotEmpty()) { cmd.add("--tls-ciphers"); cmd.add(ciphers); cmd.add("--disable-grease") }
 
-        // Psiphon integration (Zirgozar 5.9.19-r2 spec)
         when (effPsiphon) {
-            "chain" -> {
-                cmd.add("--psiphon")
-                cmd.add("--psiphon-bind"); cmd.add("127.0.0.1:$socksPort")
-            }
-            "reverse" -> {
-                cmd.add("--psiphon-reverse")
-                cmd.add("--psiphon-bind"); cmd.add(carrierBind)
-            }
-            "only" -> {
-                cmd.add("--psiphon-only")
-            }
+            "chain" -> { cmd.add("--psiphon"); cmd.add("--psiphon-bind"); cmd.add("127.0.0.1:$socksPort") }
+            "reverse" -> { cmd.add("--psiphon-reverse"); cmd.add("--psiphon-bind"); cmd.add(carrierBind) }
+            "only" -> { cmd.add("--psiphon-only") }
         }
         if (effPsiphon != "off") {
-            if (psiphonMode in listOf("auto", "direct", "cdn")) {
-                cmd.add("--psiphon-mode"); cmd.add(psiphonMode)
-            }
-            if (region.isNotBlank()) {
-                cmd.add("--psiphon-region"); cmd.add(region.trim().uppercase())
-            }
+            if (psiphonMode in listOf("auto", "direct", "cdn")) { cmd.add("--psiphon-mode"); cmd.add(psiphonMode) }
+            if (region.isNotBlank()) { cmd.add("--psiphon-region"); cmd.add(region.trim().uppercase()) }
             val psiDataDir = File(stateDir, "psiphon_data").apply { mkdirs() }
             cmd.add("--psiphon-dir"); cmd.add(psiDataDir.absolutePath)
-            if (psiphonBin != null && psiphonBin.exists()) {
-                cmd.add("--psiphon-bin"); cmd.add(psiphonBin.absolutePath)
-            }
+            if (psiphonBin != null && psiphonBin.exists()) { cmd.add("--psiphon-bin"); cmd.add(psiphonBin.absolutePath) }
         }
 
-        // Tor integration (Zirgozar 5.9.19-r2 spec)
         when (effTor) {
-            "chain" -> {
-                cmd.add("--tor")
-                cmd.add("--tor-bind"); cmd.add("127.0.0.1:$socksPort")
-            }
-            "reverse" -> {
-                cmd.add("--tor-reverse")
-                cmd.add("--tor-bind"); cmd.add(carrierBind)
-            }
-            "only" -> {
-                cmd.add("--tor-only")
-            }
+            "chain" -> { cmd.add("--tor"); cmd.add("--tor-bind"); cmd.add("127.0.0.1:$socksPort") }
+            "reverse" -> { cmd.add("--tor-reverse"); cmd.add("--tor-bind"); cmd.add(carrierBind) }
+            "only" -> { cmd.add("--tor-only") }
         }
-        if (effTor != "off" && lyrebirdBin != null && lyrebirdBin.exists()) {
-            cmd.add("--tor-pt"); cmd.add(lyrebirdBin.absolutePath)
+        if (effTor != "off") {
+            if (lyrebirdBin != null && lyrebirdBin.exists()) { cmd.add("--tor-pt"); cmd.add(lyrebirdBin.absolutePath) }
+            val bridgeLines = torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            if (bridgeLines.isNotEmpty()) {
+                cmd.add("--tor-bridges")
+                for (b in bridgeLines) {
+                    cmd.add("--tor-bridge"); cmd.add(b)
+                }
+            }
         }
 
         if (!forceScanOnly && peer.isNotBlank()) {
@@ -229,12 +233,15 @@ data class AetherConfig(
     }
 
     companion object {
-        private const val PREFS = "zirgozar_mobile_prefs_v10_2"
+        private const val PREFS = "zirgozar_mobile_prefs_v11"
+        const val DEFAULT_GITHUB_REPO = "mavikernel-crypto/zirgozar_mobile_android"
         const val DEFAULT_ZIRGOZAR_LINK =
             "aether://162.159.198.231:443?protocol=masque&scan=balanced&ip=both&transport=h2&sni=chatgpt.com&psiphon=chain&psiphon_mode=direct&region=DE#111111"
 
         fun load(context: Context): AetherConfig {
             val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val savedRepo = sp.getString("githubRepo", DEFAULT_GITHUB_REPO) ?: DEFAULT_GITHUB_REPO
+            val cleanRepo = if (savedRepo.contains("aminjamalibme-pixel")) DEFAULT_GITHUB_REPO else savedRepo
             return AetherConfig(
                 activeEngine = sp.getString("activeEngine", "aether") ?: "aether",
                 customNodeLink = sp.getString("customNodeLink", "") ?: "",
@@ -257,16 +264,28 @@ data class AetherConfig(
                 psiphonMode = sp.getString("psiphonMode", "direct") ?: "direct",
                 region = sp.getString("region", "DE") ?: "DE",
                 tor = sp.getString("tor", "off") ?: "off",
+                torBridges = sp.getString("torBridges", "") ?: "",
                 allowLan = sp.getBoolean("allowLan", false),
                 lanUser = sp.getString("lanUser", "") ?: "",
                 lanPass = sp.getString("lanPass", "") ?: "",
                 autoFailover = sp.getBoolean("autoFailover", true),
                 ipv6Protect = sp.getBoolean("ipv6Protect", true),
                 autoUpdate24h = sp.getBoolean("autoUpdate24h", true),
-                githubRepo = sp.getString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile") ?: "aminjamalibme-pixel/zirgozar-mobile",
+                githubRepo = cleanRepo,
                 perfProfile = sp.getString("perfProfile", "low") ?: "low",
                 privacyShield = sp.getBoolean("privacyShield", false),
-                chainMode = sp.getString("chainMode", "off") ?: "off"
+                chainMode = sp.getString("chainMode", "off") ?: "off",
+                proxyOnly = sp.getBoolean("proxyOnly", false),
+                startOnBoot = sp.getBoolean("startOnBoot", false),
+                biometricLock = sp.getBoolean("biometricLock", false),
+                themeMode = sp.getString("themeMode", "cinema") ?: "cinema",
+                globalFragment = sp.getBoolean("globalFragment", false),
+                globalMux = sp.getBoolean("globalMux", false),
+                loadBalanceMode = sp.getString("loadBalanceMode", "off") ?: "off",
+                dnsMode = sp.getString("dnsMode", "doh") ?: "doh",
+                iranDns = sp.getString("iranDns", "localhost") ?: "localhost",
+                subKeepFilter = sp.getString("subKeepFilter", "") ?: "",
+                subDiscardFilter = sp.getString("subDiscardFilter", "") ?: ""
             )
         }
 
@@ -293,6 +312,7 @@ data class AetherConfig(
                 .putString("psiphonMode", cfg.psiphonMode)
                 .putString("region", cfg.region)
                 .putString("tor", cfg.tor)
+                .putString("torBridges", cfg.torBridges)
                 .putBoolean("allowLan", cfg.allowLan)
                 .putString("lanUser", cfg.lanUser)
                 .putString("lanPass", cfg.lanPass)
@@ -303,6 +323,17 @@ data class AetherConfig(
                 .putString("perfProfile", cfg.perfProfile)
                 .putBoolean("privacyShield", cfg.privacyShield)
                 .putString("chainMode", cfg.chainMode)
+                .putBoolean("proxyOnly", cfg.proxyOnly)
+                .putBoolean("startOnBoot", cfg.startOnBoot)
+                .putBoolean("biometricLock", cfg.biometricLock)
+                .putString("themeMode", cfg.themeMode)
+                .putBoolean("globalFragment", cfg.globalFragment)
+                .putBoolean("globalMux", cfg.globalMux)
+                .putString("loadBalanceMode", cfg.loadBalanceMode)
+                .putString("dnsMode", cfg.dnsMode)
+                .putString("iranDns", cfg.iranDns)
+                .putString("subKeepFilter", cfg.subKeepFilter)
+                .putString("subDiscardFilter", cfg.subDiscardFilter)
                 .apply()
         }
 
@@ -330,16 +361,28 @@ data class AetherConfig(
                 psiphonMode = j.optString("psiphonMode", "direct").trim().ifEmpty { "direct" },
                 region = j.optString("region", "DE").trim().uppercase(),
                 tor = j.optString("tor", "off").trim().ifEmpty { "off" },
+                torBridges = j.optString("torBridges", ""),
                 allowLan = j.optBoolean("allowLan", false),
                 lanUser = j.optString("lanUser", "").trim(),
                 lanPass = j.optString("lanPass", "").trim(),
                 autoFailover = j.optBoolean("autoFailover", true),
                 ipv6Protect = j.optBoolean("ipv6Protect", true),
                 autoUpdate24h = j.optBoolean("autoUpdate24h", true),
-                githubRepo = j.optString("githubRepo", "aminjamalibme-pixel/zirgozar-mobile").trim().ifEmpty { "aminjamalibme-pixel/zirgozar-mobile" },
+                githubRepo = j.optString("githubRepo", DEFAULT_GITHUB_REPO).trim().ifEmpty { DEFAULT_GITHUB_REPO },
                 perfProfile = j.optString("perfProfile", "low"),
                 privacyShield = j.optBoolean("privacyShield", false),
-                chainMode = j.optString("chainMode", "off")
+                chainMode = j.optString("chainMode", "off"),
+                proxyOnly = j.optBoolean("proxyOnly", false),
+                startOnBoot = j.optBoolean("startOnBoot", false),
+                biometricLock = j.optBoolean("biometricLock", false),
+                themeMode = j.optString("themeMode", "cinema"),
+                globalFragment = j.optBoolean("globalFragment", false),
+                globalMux = j.optBoolean("globalMux", false),
+                loadBalanceMode = j.optString("loadBalanceMode", "off"),
+                dnsMode = j.optString("dnsMode", "doh"),
+                iranDns = j.optString("iranDns", "localhost"),
+                subKeepFilter = j.optString("subKeepFilter", "").trim(),
+                subDiscardFilter = j.optString("subDiscardFilter", "").trim()
             )
         }
 

@@ -20,6 +20,8 @@ import androidx.webkit.WebViewAssetLoader
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -133,8 +135,15 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(ZirgozarBridge(), "ZirgozarAndroid")
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
+        if (intent?.action == "ir.zirgozar.aether.SHORTCUT_TOGGLE") {
+            toggleVpnInternal()
+        }
+
         // Background 24h auto-update for subscriptions & Geo rules
         val cfg = AetherConfig.load(this)
+        if (cfg.biometricLock) {
+            promptBiometricLock()
+        }
         if (cfg.autoUpdate24h) {
             bgExecutor.execute {
                 try {
@@ -222,6 +231,44 @@ class MainActivity : AppCompatActivity() {
         try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
         try { webView.destroy() } catch (_: Throwable) {}
         super.onDestroy()
+    }
+
+    private fun promptBiometricLock() {
+        val bm = BiometricManager.from(this)
+        if (bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) != BiometricManager.BIOMETRIC_SUCCESS) {
+            return
+        }
+        webView.alpha = 0f
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                webView.alpha = 1f
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                finish()
+            }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("قفل امنیتی زیرگذر موبایل")
+            .setSubtitle("برای دسترسی به تنظیمات و کانفیگ‌ها احراز هویت کنید")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            .build()
+        prompt.authenticate(info)
+    }
+
+    private fun toggleVpnInternal() {
+        val st = VpnStateStore.status
+        if (st == "CONNECTED" || st == "CONNECTING") {
+            startService(Intent(this, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_STOP })
+        } else {
+            val cfg = AetherConfig.load(this)
+            if (cfg.proxyOnly) {
+                launchVpnService()
+            } else {
+                val prepareIntent = VpnService.prepare(this)
+                if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+                else launchVpnService()
+            }
+        }
     }
 
     private fun launchVpnService() {
@@ -535,15 +582,74 @@ class MainActivity : AppCompatActivity() {
         // --- Connection ---
         @JavascriptInterface
         fun toggleConnection() {
+            runOnUiThread { toggleVpnInternal() }
+        }
+
+        @JavascriptInterface
+        fun pauseResumeVpn() {
             runOnUiThread {
-                val st = VpnStateStore.status
-                if (st == "CONNECTED" || st == "CONNECTING") {
-                    startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_STOP })
-                } else {
-                    val prepareIntent = VpnService.prepare(this@MainActivity)
-                    if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
-                    else launchVpnService()
+                if (VpnStateStore.status != "CONNECTED") return@runOnUiThread
+                val act = if (VpnStateStore.isPaused) ZirgozarVpnService.ACTION_RESUME else ZirgozarVpnService.ACTION_PAUSE
+                startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = act })
+            }
+        }
+
+        @JavascriptInterface
+        fun testGeoRoute(query: String): String = TrafficManager.testDomainRoute(this@MainActivity, query)
+
+        @JavascriptInterface
+        fun getLiveConnections(): String = VpnStateStore.getLiveConnectionsJson()
+
+        @JavascriptInterface
+        fun quickRouteDomain(host: String, action: String): Boolean {
+            val clean = host.trim()
+            if (clean.isEmpty()) return false
+            val cur = TrafficManager.load(this@MainActivity)
+            val updated = when (action) {
+                "direct" -> cur.copy(directDomains = (cur.directDomains + "domain:$clean").distinct())
+                "block", "proxy" -> {
+                    val rule = ShuntRule("sr_" + System.currentTimeMillis(), "مسیر سریع: $clean", action, listOf("domain:$clean"), emptyList())
+                    cur.copy(shuntRules = cur.shuntRules + rule)
                 }
+                else -> cur
+            }
+            TrafficManager.save(this@MainActivity, updated)
+            return true
+        }
+
+        @JavascriptInterface
+        fun realDelaySiftAsync() {
+            bgExecutor.execute {
+                val (okCount, best) = SubscriptionManager.realDelaySift(applicationContext)
+                emitJsEvent("sift_done", JSONObject().apply {
+                    put("okCount", okCount)
+                    if (best != null) put("bestName", best.name)
+                    if (best != null) put("bestPing", best.pingMs)
+                })
+            }
+        }
+
+        @JavascriptInterface
+        fun runSpeedBenchmarkAsync() {
+            bgExecutor.execute {
+                val res = SubscriptionManager.runSpeedBenchmark()
+                emitJsEvent("speed_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun runIspAutoTunerAsync() {
+            bgExecutor.execute {
+                val net = NetworkProfileManager.getCurrentNetworkType(applicationContext)
+                val cur = AetherConfig.load(applicationContext)
+                val tuned = if (net == "mobile") {
+                    cur.copy(activeEngine = "aether", protocol = "masque", transport = "h2", fragment = true, noize = "firewall", psiphon = "chain", psiphonMode = "direct", perfProfile = "low")
+                } else {
+                    cur.copy(activeEngine = "aether", protocol = "masque", transport = "h2", fragment = false, noize = "firewall", psiphon = "chain", psiphonMode = "direct", perfProfile = "low")
+                }
+                AetherConfig.save(applicationContext, tuned)
+                val label = if (net == "mobile") "دیتای موبایل (MASQUE H2 + Fragment + Psiphon)" else "شبکه Wi-Fi (MASQUE H2 + Psiphon)"
+                emitJsEvent("config_updated", JSONObject().put("message", "دستیار هوشمند تنظیمات بهینه برای $label را اعمال کرد!"))
             }
         }
 
@@ -576,6 +682,8 @@ class MainActivity : AppCompatActivity() {
                 put("lastPingMs", VpnStateStore.lastPingMs)
                 put("lanProxyInfo", VpnStateStore.lanProxyInfo)
                 put("exitIpInfo", VpnStateStore.exitIpInfo)
+                put("isPaused", VpnStateStore.isPaused)
+                put("isProxyOnly", VpnStateStore.isProxyOnly)
                 put("logVer", curLogVer)
                 if (curLogVer != lastLogVer) {
                     put("logs", VpnStateStore.getLogsText())

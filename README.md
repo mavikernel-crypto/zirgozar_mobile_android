@@ -2,14 +2,14 @@
 
 <img src="app/src/main/assets/logo.png" width="96" height="96" alt="Zirgozar Mobile Logo" />
 
-# 🚀 زیرگذر موبایل — Zirgozar Mobile (v10 Master)
+# 🚀 زیرگذر موبایل — Zirgozar Mobile (v11.0 Apex)
 
 **اپلیکیشن چندهسته‌ای، فوق‌سریع و متن‌باز اندروید برای دسترسی به اینترنت آزاد با تفکیک هوشمند ترافیک ایران**
 
-[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029--34)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/aminjamalibme-pixel/zirgozar-mobile)
-[![Cores](https://img.shields.io/badge/Engines-5%20Cores%20(Aether%20%7C%20Xray%20%7C%20Patterniha%20%7C%20sing--box%20%7C%20Mihomo)-2563EB?style=for-the-badge)](https://github.com/aminjamalibme-pixel/zirgozar-mobile)
-[![Build](https://img.shields.io/badge/GitHub%20Actions-Auto%20Release%20APK-10B981?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/aminjamalibme-pixel/zirgozar-mobile/actions)
-[![Developer](https://img.shields.io/badge/Developer-maviamin-F59E0B?style=for-the-badge)](https://github.com/aminjamalibme-pixel/zirgozar-mobile)
+[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029--34)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+[![Cores](https://img.shields.io/badge/Engines-5%20Cores%20(Aether%20%7C%20Xray%20%7C%20Patterniha%20%7C%20sing--box%20%7C%20Mihomo)-2563EB?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+[![Build](https://img.shields.io/badge/GitHub%20Actions-Auto%20Release%20APK-10B981?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/actions)
+[![Developer](https://img.shields.io/badge/Developer-maviamin-F59E0B?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ---
 
-## 🔥 ویژگی‌های کلیدی (نسخه ۱۰.۰ Master)
+## 🔥 ویژگی‌های کلیدی (نسخه ۱۱.۰ Apex)
 
 | بخش | امکانات پیاده‌سازی‌شده |
 | :--- | :--- |
@@ -67,7 +67,7 @@
 این مخزن به صورت کامل برای ساخت ابری و رایگان در **GitHub Actions** پیکربندی شده است:
 
 1. مخزن را به صورت **Public** روی گیت‌هاب ایجاد کرده و فایل‌های پروژه را در ریشه مخزن قرار دهید.
-2. وارد تب **Actions** شوید و روی **Build & Release Zirgozar Mobile v10 Master (maviamin)** کلیک کرده و **Run workflow** را بزنید.
+2. وارد تب **Actions** شوید و روی **Build & Release Zirgozar Mobile v11.0 Apex (maviamin)** کلیک کرده و **Run workflow** را بزنید.
 3. سرور گیت‌هاب به‌صورت خودکار جدیدترین نسخه‌های **Aether**، **Xray-core**، **Xray Patterniha**، **sing-box**، **Mihomo**، **hev-socks5-tunnel.aar** و فایل‌های **GeoIP/Geosite ایران** را دانلود کرده و فایل **Release APK امضاشده** را می‌سازد.
 4. فایل نصبی هم در بخش **Artifacts** و هم در بخش **Releases** (برای آپدیت خودکار از داخل خود برنامه) منتشر می‌شود.
 

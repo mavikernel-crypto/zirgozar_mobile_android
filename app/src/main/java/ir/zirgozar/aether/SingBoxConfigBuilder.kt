@@ -127,6 +127,7 @@ object SingBoxConfigBuilder {
         var addressRaw = "172.16.0.2/32"
         var mtu = 1280
         var reservedRaw = ""
+        var awgJc = 0
 
         for (rawLine in confText.lines()) {
             val line = rawLine.substringBefore("#").trim()
@@ -143,6 +144,7 @@ object SingBoxConfigBuilder {
                 "address" -> addressRaw = v
                 "mtu" -> mtu = v.toIntOrNull() ?: 1280
                 "reserved" -> reservedRaw = v
+                "jc" -> awgJc = v.toIntOrNull() ?: 0
             }
         }
         if (privateKey.isBlank() || publicKey.isBlank() || endpoint.isBlank()) return null
@@ -157,7 +159,9 @@ object SingBoxConfigBuilder {
             port = endpoint.substringAfterLast(":", "51820").toIntOrNull() ?: 51820
         }
         val localAddrs = addressRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        return buildWireGuardOutbound(host, port, privateKey, publicKey, localAddrs, mtu, reservedRaw, preSharedKey)
+        val out = buildWireGuardOutbound(host, port, privateKey, publicKey, localAddrs, mtu, reservedRaw, preSharedKey)
+        if (awgJc > 0) VpnStateStore.appendLog("[AmneziaWG] کانفیگ AmneziaWG شناسایی شد (Jc=$awgJc).")
+        return out
     }
 
     private fun buildWireGuardOutbound(
