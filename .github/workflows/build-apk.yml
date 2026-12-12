@@ -201,8 +201,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v12.4.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1240 + BUILD_NUM)) -PversionNameOverride="12.4.${BUILD_NUM}"
+          echo "RELEASE_TAG=v12.5.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1250 + BUILD_NUM)) -PversionNameOverride="12.5.${BUILD_NUM}"
 
       - name: Package ABI-Split & Universal Release APKs
         run: |
@@ -217,7 +217,7 @@ jobs:
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v12.4-Quantum-APKs
+          name: Zirgozar-Mobile-v12.5-Sovereign-APKs
           path: release-apks/*.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
@@ -225,7 +225,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
-          body: "Zirgozar Mobile v12.4 Quantum by maviamin — 6 Cores (Aether, Xray, Patterniha, sing-box, Mihomo, DNSTT) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
+          body: "Zirgozar Mobile v12.5 Sovereign by maviamin — 6 Cores (Aether, Xray, Patterniha, sing-box, Mihomo, DNSTT) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
           files: |
             release-apks/Zirgozar-Mobile-arm64-v8a.apk
             release-apks/Zirgozar-Mobile-armeabi-v7a.apk
