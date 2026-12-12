@@ -2,7 +2,7 @@
 
 <img src="app/src/main/assets/logo.png" width="136" height="136" alt="Zirgozar Mobile Icon" />
 
-# 🛡️ زیرگذر موبایل — Zirgozar Mobile (v12.4 Quantum)
+# 🛡️ زیرگذر موبایل — Zirgozar Mobile (v12.5 Sovereign)
 
 **کلاینت چندهسته‌ای، فوق‌سریع، کم‌مصرف و متن‌باز اندروید برای دسترسی به اینترنت آزاد با تفکیک هوشمند ترافیک ایران**
 
@@ -34,7 +34,7 @@
 
 ---
 
-## ✨ قابلیت‌های کلیدی و متمایز (نسخه ۱۲.۴ Quantum)
+## ✨ قابلیت‌های کلیدی و متمایز (نسخه ۱۲.۵ Sovereign)
 
 ### 🤖 هوش مصنوعی و ابزارهای هوشمند
 * **حالت ویژه هوش مصنوعی (AI Mode):** تنظیم یک‌کلیکی `Aether MASQUE H2 + Psiphon (DE)` به همراه مسیریابی اختصاصی برای **ChatGPT، Gemini، Claude، Grok، Perplexity، Copilot و AI Studio** جهت حذف خطاهای 403 و کپچا.
@@ -83,7 +83,7 @@
 ## 📥 دانلود و نصب
 
 1. به بخش **[Releases](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)** همین مخزن بروید.
-2. آخرین فایل APK منتشرشده (`Zirgozar-Mobile-v12.4-Quantum-APKs`) را دانلود و روی گوشی اندروید ۱۰ به بالا نصب کنید.
+2. آخرین فایل APK منتشرشده (`Zirgozar-Mobile-v12.5-Sovereign-APKs`) را دانلود و روی گوشی اندروید ۱۰ به بالا نصب کنید.
 3. برای آپدیت‌های بعدی، کافی است از داخل خود برنامه وارد تب **هسته‌ها** شوید و روی **«بررسی نسخه جدید»** بزنید تا آپدیت به‌صورت خودکار داخل برنامه دانلود و نصب شود.
 
 ---

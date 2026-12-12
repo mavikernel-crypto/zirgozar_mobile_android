@@ -141,10 +141,11 @@ window.__onAndroidEvent = function(event, data) {
       showToast('تست نشت DNS و IP انجام شد');
     }
   } else if (event === 'backup_need_password') {
-    const pwd = prompt('🔒 این فایل بکاپ رمزگذاری شده است. رمز عبور را وارد کنید:', '');
-    if (pwd !== null && pwd.trim() && window.ZirgozarAndroid) {
-      ZirgozarAndroid.decryptAndImportBackup(pwd.trim());
-    }
+    openPwdModal(
+      '🔓 بازگشایی بکاپ رمزگذاری‌شده',
+      'این فایل بکاپ با AES-256-GCM محافظت شده است. رمز عبور را وارد کنید:',
+      (pwd) => { if (pwd && window.ZirgozarAndroid) ZirgozarAndroid.decryptAndImportBackup(pwd); }
+    );
   } else if (event === 'speed_done') {
     const b = document.getElementById('speedBtn');
     if (b) { b.disabled = false; b.innerHTML = '<span>🚀</span><span>تست سرعت</span>'; }
@@ -344,6 +345,8 @@ function getFormPayload() {
     liveInspector: document.getElementById('liveInspector').checked,
     smartSleep: document.getElementById('smartSleep').checked,
     ultraEcoAuto: document.getElementById('ultraEcoAuto').checked,
+    pureSingleCore: document.getElementById('pureSingleCore').checked,
+    uiMode: document.body.classList.contains('simple-mode') ? 'simple' : 'pro',
     ghostDetector: document.getElementById('ghostDetector').checked,
     zeroTraceDisconnect: document.getElementById('zeroTraceDisconnect').checked,
     dnsttDomain: (document.getElementById('dnsttDomain').value || '').trim(),
@@ -382,6 +385,8 @@ function applyConfigToUi(cfg) {
   document.getElementById('liveInspector').checked = !!cfg.liveInspector;
   document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
   document.getElementById('ultraEcoAuto').checked = cfg.ultraEcoAuto !== false;
+  document.getElementById('pureSingleCore').checked = !!cfg.pureSingleCore;
+  applyUiMode(cfg.uiMode === 'simple' ? 'simple' : 'pro');
   document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
   document.getElementById('zeroTraceDisconnect').checked = !!cfg.zeroTraceDisconnect;
   document.getElementById('dnsttDomain').value = cfg.dnsttDomain || '';
@@ -653,11 +658,51 @@ function refreshLiveConns() {
   });
 }
 
+let pwdModalAction = null;
+function openPwdModal(title, desc, onConfirm) {
+  pwdModalAction = onConfirm;
+  document.getElementById('pwdModalTitle').textContent = title;
+  document.getElementById('pwdModalDesc').textContent = desc;
+  const inp = document.getElementById('pwdModalInput');
+  inp.type = 'password';
+  inp.value = '';
+  document.getElementById('pwdModal').classList.add('open');
+  setTimeout(() => inp.focus(), 50);
+}
+function closePwdModal() {
+  pwdModalAction = null;
+  document.getElementById('pwdModalInput').value = '';
+  document.getElementById('pwdModal').classList.remove('open');
+}
+function togglePwdVisibility() {
+  const inp = document.getElementById('pwdModalInput');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+function submitPwdModal() {
+  const val = (document.getElementById('pwdModalInput').value || '').trim();
+  const cb = pwdModalAction;
+  closePwdModal();
+  if (typeof cb === 'function') cb(val);
+}
+function applyUiMode(mode) {
+  const isSimple = mode === 'simple';
+  document.body.classList.toggle('simple-mode', isSimple);
+  const b = document.getElementById('uiModeBtn');
+  if (b) b.textContent = isSimple ? '✨ ساده' : '⚡ حرفه‌ای';
+}
+function toggleUiMode() {
+  const next = document.body.classList.contains('simple-mode') ? 'pro' : 'simple';
+  applyUiMode(next);
+  saveForm(false);
+  showToast(next === 'simple' ? 'حالت ساده و خلوت فعال شد ✨' : 'حالت حرفه‌ای با تمام ابزارها فعال شد ⚡');
+}
 function exportBackup() {
   if (!window.ZirgozarAndroid) return;
-  const pwd = prompt('برای رمزنگاری بکاپ با AES-256-GCM یک رمز عبور وارد کنید (یا برای بکاپ معمولی خالی بگذارید و OK بزنید):', '');
-  if (pwd === null) return;
-  ZirgozarAndroid.exportBackupWithPassword(pwd.trim());
+  openPwdModal(
+    '🔒 رمزنگاری بکاپ (AES-256-GCM)',
+    'برای رمزگذاری فایل بکاپ، رمز عبور وارد کنید (یا برای بکاپ معمولی خالی بگذارید و تایید بزنید):',
+    (pwd) => { ZirgozarAndroid.exportBackupWithPassword(pwd); }
+  );
 }
 
 function loadNetProfiles() {
@@ -873,24 +918,55 @@ function togglePinNode(ev, nodeId) {
 
 function buildNodeRow(n) {
   const isActive = subState.activeLink && subState.activeLink === n.link;
-  let pingHtml = '<span class="ping-tag">—</span>';
-  if (n.pingMs > 0) {
-    const cls = n.pingMs < 450 ? 'ping-good' : (n.pingMs < 1100 ? 'ping-mid' : 'ping-bad');
-    pingHtml = `<span class="ping-tag ${cls}">${Number(n.pingMs)} ms</span>`;
-  }
   const row = document.createElement('div');
   row.className = 'node-item' + (isActive ? ' active-node' : '');
-  row.innerHTML = `
-    <button type="button" class="pin-btn" style="background:none;border:none;font-size:16px;padding:2px 4px;cursor:pointer;line-height:1;color:${n.pinned ? '#fbbf24' : 'var(--muted)'};" title="پین کردن سرور">${n.pinned ? '⭐' : '☆'}</button>
-    <div class="node-meta">
-      <div class="node-name">${isActive ? '✅ ' : ''}${esc(n.flag || '🌐')} ${esc(n.name)}</div>
-      <div class="node-sub">${esc(n.host)}:${Number(n.port)}</div>
-    </div>
-    <span class="proto-tag">${esc(n.proto)}</span>
-    ${pingHtml}
-    <button type="button" class="sping-btn" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:3px 6px;font-size:12px;cursor:pointer;color:#7dd3fc;line-height:1;" title="تست پینگ واقعی همین سرور">📶</button>`;
-  row.querySelector('.pin-btn').onclick = (ev) => togglePinNode(ev, n.id);
-  row.querySelector('.sping-btn').onclick = (ev) => pingSingleNode(ev, n.id, ev.currentTarget);
+
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = 'pin-btn';
+  pinBtn.style.cssText = 'background:none;border:none;font-size:16px;padding:2px 4px;cursor:pointer;line-height:1;color:' + (n.pinned ? '#fbbf24' : 'var(--muted)');
+  pinBtn.title = 'پین کردن سرور';
+  pinBtn.textContent = n.pinned ? '⭐' : '☆';
+  pinBtn.onclick = (ev) => togglePinNode(ev, n.id);
+
+  const meta = document.createElement('div');
+  meta.className = 'node-meta';
+  const nameDiv = document.createElement('div');
+  nameDiv.className = 'node-name';
+  nameDiv.textContent = (isActive ? '✅ ' : '') + (n.flag || '🌐') + ' ' + (n.name || '');
+  const subDiv = document.createElement('div');
+  subDiv.className = 'node-sub';
+  subDiv.textContent = (n.host || '') + ':' + Number(n.port || 0);
+  meta.appendChild(nameDiv);
+  meta.appendChild(subDiv);
+
+  const protoSpan = document.createElement('span');
+  protoSpan.className = 'proto-tag';
+  protoSpan.textContent = n.proto || '';
+
+  const pingSpan = document.createElement('span');
+  if (n.pingMs > 0) {
+    const cls = n.pingMs < 450 ? 'ping-good' : (n.pingMs < 1100 ? 'ping-mid' : 'ping-bad');
+    pingSpan.className = 'ping-tag ' + cls;
+    pingSpan.textContent = Number(n.pingMs) + ' ms';
+  } else {
+    pingSpan.className = 'ping-tag';
+    pingSpan.textContent = '—';
+  }
+
+  const spingBtn = document.createElement('button');
+  spingBtn.type = 'button';
+  spingBtn.className = 'sping-btn';
+  spingBtn.style.cssText = 'background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:3px 6px;font-size:12px;cursor:pointer;color:#7dd3fc;line-height:1;';
+  spingBtn.title = 'تست پینگ واقعی همین سرور';
+  spingBtn.textContent = '📶';
+  spingBtn.onclick = (ev) => pingSingleNode(ev, n.id, ev.currentTarget);
+
+  row.appendChild(pinBtn);
+  row.appendChild(meta);
+  row.appendChild(protoSpan);
+  row.appendChild(pingSpan);
+  row.appendChild(spingBtn);
   row.onclick = () => chooseNode(n.id);
   return row;
 }

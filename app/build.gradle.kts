@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1240
-val vName = (project.findProperty("versionNameOverride") as String?) ?: "12.4.0"
+val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1250
+val vName = (project.findProperty("versionNameOverride") as String?) ?: "12.5.0"
 
 android {
     namespace = "ir.zirgozar.aether"

@@ -248,3 +248,5 @@ pre.log-box {
   pointer-events: none; transition: opacity 0.25s; z-index: 1100; max-width: 90%; text-align: center;
 }
 .toast.show { opacity: 1; }
+
+body.simple-mode .pro-only { display: none !important; }

@@ -288,7 +288,7 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.4")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.5")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -487,8 +487,14 @@ object SubscriptionManager {
     }
 
     fun selectNextFailoverNode(context: Context, currentLink: String): ProxyNode? {
-        val nodes = loadNodes(context).filter { it.link != currentLink && it.proto != "AETHER" }
-        val candidate = nodes.firstOrNull { it.pingMs > 0 } ?: nodes.firstOrNull() ?: return null
+        val active = loadActiveNodes(context).filter { it.link != currentLink }
+        if (active.isEmpty()) return null
+        val pinnedBest = active.filter { it.pinned }.sortedWith(
+            compareBy({ it.pingMs <= 0 }, { if (it.pingMs <= 0) Int.MAX_VALUE else it.pingMs })
+        ).firstOrNull()
+        val fastOther = active.filter { !it.pinned && it.pingMs > 0 }.minByOrNull { it.pingMs }
+        val aetherFallback = active.firstOrNull { it.proto.startsWith("AETHER") }
+        val candidate = pinnedBest ?: fastOther ?: aetherFallback ?: active.firstOrNull() ?: return null
         activateNode(context, candidate.id)
         return candidate
     }
@@ -587,7 +593,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.4")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.5")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)

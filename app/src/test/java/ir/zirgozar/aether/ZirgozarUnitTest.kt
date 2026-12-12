@@ -89,4 +89,37 @@ class ZirgozarUnitTest {
         assertEquals("https://example.com/v7.apk", AppUpdater.pickBestApkUrl(assets, arrayOf("armeabi-v7a")))
         assertEquals("https://example.com/uni.apk", AppUpdater.pickBestApkUrl(assets, arrayOf("x86_64")))
     }
+
+    @Test
+    fun testTunnelConfigFactoryPureModeAndGoEnv() {
+        val eco = TunnelConfigFactory.buildGoMemEnv(true)
+        assertEquals("1", eco["GOMAXPROCS"])
+        assertEquals("24MiB", eco["GOMEMLIMIT"])
+        assertEquals("20", eco["GOGC"])
+
+        val normal = TunnelConfigFactory.buildGoMemEnv(false)
+        assertEquals("2", normal["GOMAXPROCS"])
+        assertEquals("32MiB", normal["GOMEMLIMIT"])
+        assertEquals("40", normal["GOGC"])
+
+        val pureAether = AetherConfig(activeEngine = "aether", pureSingleCore = true, chainMode = "none", allowLan = false)
+        assertTrue(TunnelConfigFactory.canUsePureSingleCore(pureAether))
+
+        val lanAether = pureAether.copy(allowLan = true)
+        assertFalse(TunnelConfigFactory.canUsePureSingleCore(lanAether))
+
+        val yaml = TunnelConfigFactory.buildHevTunnelYaml(10818, true)
+        assertTrue(yaml.contains("port: 10818"))
+        assertTrue(yaml.contains("task-stack-size: 24576"))
+        assertTrue(yaml.contains("udp-read-write-timeout: 25000"))
+        assertTrue(yaml.contains("ipv6: 'fdfe:dcba:9876::1'"))
+    }
+
+    @Test
+    fun testAetherConfigUiModeAndPureModeRoundTrip() {
+        val cfg = AetherConfig(pureSingleCore = true, uiMode = "simple")
+        val restored = AetherConfig.fromJson(cfg.toJson())
+        assertTrue(restored.pureSingleCore)
+        assertEquals("simple", restored.uiMode)
+    }
 }

@@ -58,7 +58,9 @@ data class AetherConfig(
     val zeroTraceDisconnect: Boolean = false,
     val dnsttDomain: String = "",
     val dnsttPubkey: String = "",
-    val dnsttResolver: String = "1.1.1.1:53"
+    val dnsttResolver: String = "1.1.1.1:53",
+    val pureSingleCore: Boolean = false,
+    val uiMode: String = "pro"
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -115,6 +117,8 @@ data class AetherConfig(
             put("dnsttDomain", dnsttDomain)
             put("dnsttPubkey", dnsttPubkey)
             put("dnsttResolver", dnsttResolver)
+            put("pureSingleCore", pureSingleCore)
+            put("uiMode", uiMode)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -315,7 +319,9 @@ data class AetherConfig(
                 zeroTraceDisconnect = sp.getBoolean("zeroTraceDisconnect", false),
                 dnsttDomain = sp.getString("dnsttDomain", "") ?: "",
                 dnsttPubkey = sp.getString("dnsttPubkey", "") ?: "",
-                dnsttResolver = sp.getString("dnsttResolver", "1.1.1.1:53") ?: "1.1.1.1:53"
+                dnsttResolver = sp.getString("dnsttResolver", "1.1.1.1:53") ?: "1.1.1.1:53",
+                pureSingleCore = sp.getBoolean("pureSingleCore", false),
+                uiMode = sp.getString("uiMode", "pro") ?: "pro"
             )
         }
 
@@ -374,6 +380,8 @@ data class AetherConfig(
                 .putString("dnsttDomain", cfg.dnsttDomain)
                 .putString("dnsttPubkey", cfg.dnsttPubkey)
                 .putString("dnsttResolver", cfg.dnsttResolver)
+                .putBoolean("pureSingleCore", cfg.pureSingleCore)
+                .putString("uiMode", cfg.uiMode)
                 .apply()
         }
 
@@ -432,7 +440,9 @@ data class AetherConfig(
                 zeroTraceDisconnect = j.optBoolean("zeroTraceDisconnect", false),
                 dnsttDomain = j.optString("dnsttDomain", "").trim(),
                 dnsttPubkey = j.optString("dnsttPubkey", "").trim(),
-                dnsttResolver = j.optString("dnsttResolver", "1.1.1.1:53").trim().ifEmpty { "1.1.1.1:53" }
+                dnsttResolver = j.optString("dnsttResolver", "1.1.1.1:53").trim().ifEmpty { "1.1.1.1:53" },
+                pureSingleCore = j.optBoolean("pureSingleCore", false),
+                uiMode = j.optString("uiMode", "pro").let { if (it == "simple") "simple" else "pro" }
             )
         }
 

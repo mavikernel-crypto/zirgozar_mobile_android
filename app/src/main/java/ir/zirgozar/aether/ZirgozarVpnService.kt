@@ -50,6 +50,7 @@ class ZirgozarVpnService : VpnService() {
     @Volatile private var idleBytesSinceScreenOff = 0L
     @Volatile private var autoSlept = false
     private var screenReceiver: BroadcastReceiver? = null
+    private var networkMonitor: NetworkMonitor? = null
 
     companion object {
         const val ACTION_START = "ir.zirgozar.aether.START"
@@ -100,6 +101,10 @@ class ZirgozarVpnService : VpnService() {
             addAction(Intent.ACTION_USER_PRESENT)
         }
         try { ContextCompat.registerReceiver(this, rx, filter, ContextCompat.RECEIVER_NOT_EXPORTED) } catch (_: Throwable) {}
+        networkMonitor = NetworkMonitor(this) { transport ->
+            VpnStateStore.appendLog("[Network] تغییر فوری شبکه به $transport شناسایی شد.")
+            wakeStandbyLoop()
+        }.also { it.start() }
     }
 
     private fun startForegroundCompat(notif: Notification) {
@@ -191,11 +196,7 @@ class ZirgozarVpnService : VpnService() {
                 val initPct = initBm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
                 val initCharging = initBm?.isCharging ?: false
                 val startUltraEco = cfg.ultraEcoAuto && !initCharging && initPct in 1..20
-                val goMemEnv = if (startUltraEco) {
-                    mapOf("GOMAXPROCS" to "1", "GOMEMLIMIT" to "24MiB", "GOGC" to "20")
-                } else {
-                    mapOf("GOMAXPROCS" to "2", "GOMEMLIMIT" to "32MiB", "GOGC" to "40")
-                }
+                val goMemEnv = TunnelConfigFactory.buildGoMemEnv(startUltraEco)
 
                 val needAetherForChain = cfg.chainMode == "node_over_aether" &&
                     (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha") &&
@@ -322,36 +323,44 @@ class ZirgozarVpnService : VpnService() {
                     }
                 }
 
-                // 2. Start Xray Central Routing Engine
-                val xrayConfigJson = TrafficManager.buildXrayConfig(
-                    context = this,
-                    appCfg = cfg,
-                    xraySocksPort = XRAY_SOCKS_PORT,
-                    xrayHttpPort = XRAY_HTTP_PORT,
-                    backendSocksPort = BACKEND_SOCKS_PORT,
-                    upstreamChainPort = if (needAetherOverNode) CHAIN_UPSTREAM_PORT else 0
-                )
-                val xrayConfigFile = File(cacheDir, "xray-routing.json")
-                xrayConfigFile.writeText(xrayConfigJson)
+                // 2. Start Xray Central Routing Engine (or bypass in Zero-Xray Pure Single-Core Mode)
+                val usePureSingleCore = TunnelConfigFactory.canUsePureSingleCore(cfg)
+                val activeSocksPort = if (usePureSingleCore) BACKEND_SOCKS_PORT else XRAY_SOCKS_PORT
+                var xProc: Process? = null
+                if (usePureSingleCore) {
+                    VpnStateStore.appendLog("[PureMode] حالت تک‌هسته‌ای خالص فعال است (Xray میانی حذف شد • صرفه‌جویی ~25MB رم).")
+                } else {
+                    val xrayConfigJson = TrafficManager.buildXrayConfig(
+                        context = this,
+                        appCfg = cfg,
+                        xraySocksPort = XRAY_SOCKS_PORT,
+                        xrayHttpPort = XRAY_HTTP_PORT,
+                        backendSocksPort = BACKEND_SOCKS_PORT,
+                        upstreamChainPort = if (needAetherOverNode) CHAIN_UPSTREAM_PORT else 0
+                    )
+                    val xrayConfigFile = File(cacheDir, "xray-routing.json")
+                    xrayConfigFile.writeText(xrayConfigJson)
 
-                VpnStateStore.appendLog("[Xray] راه‌اندازی موتور مسیریابی و تفکیک ترافیک ایران...")
-                val xProc = EndpointScanner.startBinaryWithFallback(
-                    context = this,
-                    coreId = xrayCoreId,
-                    cmd = listOf(xrayBin.absolutePath, "run", "-c", xrayConfigFile.absolutePath),
-                    workDir = cacheDir,
-                    extraEnv = goMemEnv + mapOf("XRAY_LOCATION_ASSET" to geoDir.absolutePath)
-                )
-                xrayProcess = xProc
-                pipeLogs(xProc, "Xray")
+                    VpnStateStore.appendLog("[Xray] راه‌اندازی موتور مسیریابی و تفکیک ترافیک ایران...")
+                    val startedXray = EndpointScanner.startBinaryWithFallback(
+                        context = this,
+                        coreId = xrayCoreId,
+                        cmd = listOf(xrayBin.absolutePath, "run", "-c", xrayConfigFile.absolutePath),
+                        workDir = cacheDir,
+                        extraEnv = goMemEnv + mapOf("XRAY_LOCATION_ASSET" to geoDir.absolutePath)
+                    )
+                    xProc = startedXray
+                    xrayProcess = startedXray
+                    pipeLogs(startedXray, "Xray")
 
-                var xrayReady = false
-                for (i in 1..40) {
-                    if (stopping.get() || !xProc.isAlive) break
-                    if (isLocalPortOpen(XRAY_SOCKS_PORT)) { xrayReady = true; break }
-                    Thread.sleep(250)
+                    var xrayReady = false
+                    for (i in 1..40) {
+                        if (stopping.get() || !startedXray.isAlive) break
+                        if (isLocalPortOpen(XRAY_SOCKS_PORT)) { xrayReady = true; break }
+                        Thread.sleep(250)
+                    }
+                    if (!xrayReady || stopping.get()) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
                 }
-                if (!xrayReady || stopping.get()) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
 
                 if (needAetherOverNode) {
                     val aetherBin = CoreManager.resolveBinary(this, "aether")
@@ -381,7 +390,7 @@ class ZirgozarVpnService : VpnService() {
                     VpnStateStore.isProxyOnly = true
                     VpnStateStore.appendLog("[Proxy-Only] حالت پروکسی محلی فعال شد (بدون اشغال اسلات VPN). SOCKS5: 127.0.0.1:$XRAY_SOCKS_PORT")
                 } else {
-                    establishTunBridge(cfg)
+                    establishTunBridge(cfg, activeSocksPort)
                 }
 
                 if (cfg.allowLan) {
@@ -409,7 +418,7 @@ class ZirgozarVpnService : VpnService() {
 
                 // Fetch Exit IP & Country asynchronously through the active tunnel
                 Thread {
-                    val info = UsageStatsManager.fetchExitIpInfo(XRAY_SOCKS_PORT)
+                    val info = UsageStatsManager.fetchExitIpInfo(activeSocksPort)
                     if (info.isNotBlank() && sessionSeq.get() == mySession) {
                         VpnStateStore.exitIpInfo = info
                         VpnStateStore.appendLog("[Exit] خروجی فعلی: $info")
@@ -435,7 +444,7 @@ class ZirgozarVpnService : VpnService() {
                 var failStreak = 0
                 autoSlept = false
 
-                while (!stopping.get() && xProc.isAlive && (backendProcess == null || backendProcess!!.isAlive)) {
+                while (!stopping.get() && (xProc == null || xProc.isAlive) && (backendProcess == null || backendProcess!!.isAlive)) {
                     val stepSec = when {
                         isScreenOn -> 1L
                         ultraEcoActive || VpnStateStore.isPaused || autoSlept -> 30L
@@ -543,15 +552,15 @@ class ZirgozarVpnService : VpnService() {
                         lastWidgetSyncSec = elapsedSec
                     }
                     // Run Watchdog ONLY when screen is ON and not paused (lets cellular modem sleep deeply at night!)
-                    if (cfg.autoFailover && isScreenOn && !VpnStateStore.isPaused && elapsedSec - lastWatchdogSec >= 45L) {
+                    if (cfg.autoFailover && isScreenOn && !VpnStateStore.isPaused && elapsedSec - lastWatchdogSec >= 15L) {
                         lastWatchdogSec = elapsedSec
-                        val ok = EndpointScanner.verifySocksConnectivity(XRAY_SOCKS_PORT)
+                        val ok = EndpointScanner.verifySocksConnectivity(activeSocksPort)
                         if (ok) {
                             failStreak = 0
                         } else {
                             failStreak++
-                            VpnStateStore.appendLog("[Watchdog] هشدار اختلال اتصال ($failStreak/3)...")
-                            if (failStreak >= 3) {
+                            VpnStateStore.appendLog("[Watchdog] هشدار اختلال اتصال ($failStreak/2)...")
+                            if (failStreak >= 2) {
                                 VpnStateStore.appendLog("[Watchdog] قطع شدن مسیر تایید شد؛ در حال سوئیچ هوشمند خودکار...")
                                 if (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha" || cfg.activeEngine == "singbox") {
                                     val next = SubscriptionManager.selectNextFailoverNode(this, cfg.customNodeLink)
@@ -600,7 +609,7 @@ class ZirgozarVpnService : VpnService() {
         }.apply { start() }
     }
 
-    private fun establishTunBridge(cfg: AetherConfig) {
+    private fun establishTunBridge(cfg: AetherConfig, socksPort: Int = XRAY_SOCKS_PORT) {
         val builder = Builder()
             .setSession("Zirgozar Mobile")
             .setMtu(1280)
@@ -641,24 +650,7 @@ class ZirgozarVpnService : VpnService() {
         vpnInterface = pfd
 
         val tproxyCfg = File(cacheDir, "tproxy.yml")
-        val ipv6Line = if (cfg.ipv6Protect) "  ipv6: 'fdfe:dcba:9876::1'\n" else ""
-        tproxyCfg.writeText(
-            "tunnel:\n" +
-            "  mtu: 1280\n" +
-            "  ipv4: 198.18.0.1\n" +
-            ipv6Line +
-            "socks5:\n" +
-            "  port: $XRAY_SOCKS_PORT\n" +
-            "  address: 127.0.0.1\n" +
-            "  udp: 'udp'\n" +
-            "misc:\n" +
-            "  task-stack-size: 24576\n" +
-            "  connect-timeout: 5000\n" +
-            "  tcp-read-write-timeout: 45000\n" +
-            "  udp-read-write-timeout: 25000\n" +
-            "  read-write-timeout: 30000\n" +
-            "  log-level: error\n"
-        )
+        tproxyCfg.writeText(TunnelConfigFactory.buildHevTunnelYaml(socksPort, cfg.ipv6Protect))
 
         val started = TProxyService.TProxyStartService(tproxyCfg.absolutePath, pfd.fd)
         if (!started) throw IllegalStateException("خطا در راه‌اندازی پل ترافیک tun2socks.")
@@ -692,7 +684,7 @@ class ZirgozarVpnService : VpnService() {
             lifecycleLock.lock()
             try {
                 val cfg = AetherConfig.load(this)
-                establishTunBridge(cfg)
+                establishTunBridge(cfg, activeSocksPort)
                 VpnStateStore.isPaused = false
                 VpnStateStore.statusMessage = "متصل (ادامه فوری)"
                 VpnStateStore.appendLog("[Resume] اتصال در کمتر از ۱ ثانیه برقرار شد!")
@@ -813,6 +805,7 @@ class ZirgozarVpnService : VpnService() {
 
     override fun onDestroy() {
         try { screenReceiver?.let { unregisterReceiver(it) }; screenReceiver = null } catch (_: Throwable) {}
+        try { networkMonitor?.stop(); networkMonitor = null } catch (_: Throwable) {}
         stopping.set(true)
         cleanupResources(keepStatus = false)
         super.onDestroy()
