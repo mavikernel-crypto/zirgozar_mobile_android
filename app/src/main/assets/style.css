@@ -238,8 +238,8 @@ pre.log-box {
 .tab-page.active { display: block; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-.modal-backdrop { position: fixed; inset: 0; background: rgba(3, 6, 14, 0.78); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
-.modal-backdrop.open { display: flex; }
+.modal-backdrop, .modal { position: fixed; inset: 0; background: rgba(3, 6, 14, 0.78); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+.modal-backdrop.open, .modal.open { display: flex; }
 .modal-card { width: 100%; max-width: 440px; background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 24px; padding: 18px; }
 .endpoint-pill { background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; padding: 10px 12px; border-radius: 13px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; font-weight: 700; margin: 9px 0; direction: ltr; text-align: center; display: none; }
 .qr-stage { background: #fff; padding: 14px; border-radius: 16px; display: inline-block; margin: 10px auto; }
