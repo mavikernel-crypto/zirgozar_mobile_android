@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1220
-val vName = (project.findProperty("versionNameOverride") as String?) ?: "12.2.0"
+val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1230
+val vName = (project.findProperty("versionNameOverride") as String?) ?: "12.3.0"
 
 android {
     namespace = "ir.zirgozar.aether"
@@ -58,6 +58,10 @@ android {
         jvmTarget = "17"
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -72,4 +76,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.biometric:biometric:1.1.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

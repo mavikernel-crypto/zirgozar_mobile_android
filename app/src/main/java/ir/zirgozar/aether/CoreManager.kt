@@ -29,7 +29,8 @@ object CoreManager {
         CoreSpec("xray", "Xray-core", "XTLS/Xray-core", "libxray.so", "موتور مرکزی مسیریابی، تفکیک ایران و VLESS/VMess/Trojan"),
         CoreSpec("xray_patterniha", "Xray Patterniha", "patterniha/Xray-core", "libxray_patterniha.so", "هسته اختصاصی پترنیها (FinalMask / اکانت‌های رایگان)"),
         CoreSpec("singbox", "sing-box", "SagerNet/sing-box", "libsingbox.so", "هسته پیشرفته Hysteria2 / TUIC / WireGuard (.conf)"),
-        CoreSpec("mihomo", "Mihomo (Clash Meta)", "MetaCubeX/mihomo", "libmihomo.so", "هسته کلش متا و فایل‌های YAML")
+        CoreSpec("mihomo", "Mihomo (Clash Meta)", "MetaCubeX/mihomo", "libmihomo.so", "هسته کلش متا و فایل‌های YAML"),
+        CoreSpec("dnstt", "DNSTT (SlowDNS)", "Mygod/dnstt", "libdnstt.so", "تونل اضطراری DNS برای شرایط قطع کامل بین‌الملل")
     )
 
     fun isArm64(): Boolean = Build.SUPPORTED_ABIS.any { it.contains("arm64") }
@@ -139,7 +140,7 @@ object CoreManager {
             connectTimeout = 12000
             readTimeout = 15000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Zirgozar-Mobile/12.2")
+            setRequestProperty("User-Agent", "Zirgozar-Mobile/12.3")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         conn.disconnect()
@@ -172,7 +173,7 @@ object CoreManager {
             connectTimeout = 15000
             readTimeout = 60000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Zirgozar-Mobile/12.2")
+            setRequestProperty("User-Agent", "Zirgozar-Mobile/12.3")
         }
         if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
         conn.inputStream.use { input -> FileOutputStream(out).use { output -> input.copyTo(output) } }

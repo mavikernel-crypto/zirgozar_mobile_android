@@ -1,0 +1,1287 @@
+let scanTimer = null;
+let trafficState = null;
+let currentEngine = 'aether';
+let subState = { sources: [], nodes: [], activeLink: '' };
+let allInstalledApps = [];
+let pendingApkUrl = '';
+let lastLogVer = -1;
+let collapsedGroups = {};
+
+/* FIX BUG #2: Strict HTML escaping to prevent broken UI or XSS from special chars in server/app names */
+function esc(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/* FIX BUG #3: Async event receiver from Kotlin background ExecutorService */
+window.__onAndroidEvent = function(event, data) {
+  if (event === 'toast') {
+    if (data && data.message) showToast(data.message);
+  } else if (event === 'config_updated') {
+    loadInitial();
+    if (data && data.message) showToast(data.message);
+  } else if (event === 'subs_updated') {
+    const btn = document.getElementById('addSubBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '➕ افزودن و دریافت سرورها'; }
+    if (data && data.message) showToast(data.message);
+    if (data && data.ok) {
+      document.getElementById('subName').value = '';
+      document.getElementById('subUrl').value = '';
+    }
+    loadSubs();
+  } else if (event === 'sift_done') {
+    const b = document.getElementById('siftBtn');
+    if (b) { b.disabled = false; b.textContent = '🎯 غربال واقعی'; }
+    showToast(data.bestName ? ('غربال کامل شد • بهترین: ' + data.bestName + ' (' + data.bestPing + ' ms)') : ((data.okCount || 0) + ' سرور تایید شد'));
+    loadInitial(); loadSubs();
+  } else if (event === 'ai_unlock_done') {
+    const b = document.getElementById('aiCheckBtn');
+    if (b) { b.disabled = false; b.innerHTML = '<span>🤖</span><span>سنجش هوش مصنوعی</span>'; }
+    const grid = document.getElementById('aiUnlockGrid');
+    if (grid && data && Array.isArray(data.results)) {
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+      data.results.forEach(item => {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (item.ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:12px;padding:6px 4px;text-align:center;';
+        cell.innerHTML = '<div style="font-size:12px;font-weight:800;color:' + (item.ok ? '#6ee7b7' : '#fda4af') + ';">' + (item.ok ? '✅ ' : '❌ ') + esc(item.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;direction:ltr;">' + esc(item.detail || '') + '</div>';
+        grid.appendChild(cell);
+      });
+      const hasFail = data.results.some(x => !x.ok);
+      const rotRow = document.getElementById('aiRotateRow');
+      if (rotRow) rotRow.style.display = 'flex';
+      showToast(hasFail ? 'برخی سرویس‌های AI محدودند؛ از دکمه تغییر کشور سایفون استفاده کنید' : 'عالی! تمام سرویس‌های AI و یوتیوب کاملاً باز هستند');
+    }
+  } else if (event === 'single_ping_done') {
+    const id = data && data.nodeId;
+    const ms = data ? data.ms : -1;
+    const n = (subState.nodes || []).find(x => x.id === id);
+    if (n) n.pingMs = ms;
+    renderNodes();
+    showToast(ms > 0 ? ('پینگ واقعی سرور: ' + ms + ' ms') : 'سرور در تست واقعی پاسخ نداد');
+  } else if (event === 'ai_autofind_progress') {
+    const b = document.getElementById('aiAutoFindBtn');
+    if (b && data) b.textContent = '⏹ لغو • تست ' + data.region + ' (' + data.step + '/' + data.total + ')';
+  } else if (event === 'ai_autofind_done') {
+    aiAutoFinding = false;
+    const b = document.getElementById('aiAutoFindBtn');
+    if (b) { b.disabled = false; b.textContent = '🎯 یافتن خودکار بهترین کشور AI'; }
+    if (data && data.message) showToast(data.message);
+    if (window.ZirgozarAndroid) {
+      const cfg = JSON.parse(ZirgozarAndroid.getConfig());
+      applyConfigToUi(cfg);
+    }
+  } else if (event === 'frag_tuner_done') {
+    const b = document.getElementById('fragTunerBtn');
+    if (b) { b.disabled = false; b.textContent = '🎛️ تنظیم خودکار Fragment'; }
+    if (data && data.message) showToast(data.message);
+    if (window.ZirgozarAndroid) applyConfigToUi(JSON.parse(ZirgozarAndroid.getConfig()));
+  } else if (event === 'ssl_geo_done') {
+    const b = document.getElementById('sslGeoBtn');
+    if (b) { b.disabled = false; b.textContent = '🔐 بررسی SSL و Geo-IP'; }
+    const box = document.getElementById('sslGeoBox');
+    if (box && data) {
+      box.style.display = 'block';
+      const s = data.ssl || {};
+      const g = data.geo || {};
+      box.innerHTML =
+        '<div style="color:' + (s.ok ? '#6ee7b7' : '#fda4af') + ';">' + (s.ok ? '✅ ' : '⚠️ ') + esc(s.label || '') + ' <small style="color:var(--muted);">(' + esc(s.issuer || '') + ')</small></div>' +
+        '<div style="color:' + (g.ok ? '#6ee7b7' : '#fcd34d') + ';">' + (g.ok ? '✅ ' : '⚠️ ') + esc(g.label || '') + ' <small style="color:var(--muted);">' + esc(g.isp || '') + '</small></div>';
+    }
+  } else if (event === 'stream_check_done') {
+    const b = document.getElementById('streamCheckBtn');
+    if (b) { b.disabled = false; b.textContent = '🎬 تست استریم و مالی'; }
+    const grid = document.getElementById('streamCheckGrid');
+    if (grid && data && data.results) {
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+      data.results.forEach(r => {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (r.ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:11px;padding:6px 4px;text-align:center;';
+        cell.innerHTML = '<div style="font-size:11px;font-weight:800;color:' + (r.ok ? '#6ee7b7' : '#fda4af') + ';">' + (r.ok ? '✅ ' : '❌ ') + esc(r.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;">' + esc(r.detail || '') + '</div>';
+        grid.appendChild(cell);
+      });
+    }
+  } else if (event === 'net_lab_done') {
+    const b = document.getElementById('netLabBtn');
+    if (b) { b.disabled = false; b.textContent = 'اجرای تست'; }
+    const out = document.getElementById('netLabOut');
+    if (out && data) {
+      out.style.display = 'block';
+      out.textContent = data.report || '';
+    }
+  } else if (event === 'adblock_updated') {
+    const b = document.getElementById('onlineAdBlockBtn');
+    if (b) { b.disabled = false; b.textContent = '🛡️ آپدیت آنلاین لیست ضدتبلیغ و بدافزار (Rule-Set)'; }
+    if (data && data.message) showToast(data.message);
+    if (typeof loadTraffic === 'function') loadTraffic();
+  } else if (event === 'leak_test_done') {
+    const b = document.getElementById('leakTestBtn');
+    if (b) { b.disabled = false; b.innerHTML = '<span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span>'; }
+    const grid = document.getElementById('leakTestGrid');
+    if (grid && data) {
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+      const items = [
+        { title: 'IP خروجی', obj: data.ip || {} },
+        { title: 'نشت DNS', obj: data.dns || {} },
+        { title: 'سپر IPv6', obj: data.shield || {} }
+      ];
+      items.forEach(it => {
+        const ok = !!it.obj.ok;
+        const cell = document.createElement('div');
+        cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:12px;padding:6px 4px;text-align:center;';
+        cell.innerHTML = '<div style="font-size:11.5px;font-weight:800;color:' + (ok ? '#6ee7b7' : '#fda4af') + ';">' + (ok ? '✅ ' : '⚠️ ') + esc(it.title) + '</div><div style="font-size:9.5px;color:#e2e8f0;margin-top:2px;direction:ltr;">' + esc(it.obj.label || '') + '</div><div style="font-size:9px;color:var(--muted);margin-top:1px;">' + esc(it.obj.detail || '') + '</div>';
+        grid.appendChild(cell);
+      });
+      showToast('تست نشت DNS و IP انجام شد');
+    }
+  } else if (event === 'backup_need_password') {
+    const pwd = prompt('🔒 این فایل بکاپ رمزگذاری شده است. رمز عبور را وارد کنید:', '');
+    if (pwd !== null && pwd.trim() && window.ZirgozarAndroid) {
+      ZirgozarAndroid.decryptAndImportBackup(pwd.trim());
+    }
+  } else if (event === 'speed_done') {
+    const b = document.getElementById('speedBtn');
+    if (b) { b.disabled = false; b.innerHTML = '<span>🚀</span><span>تست سرعت</span>'; }
+    if (data && data.message) showToast(data.message);
+  } else if (event === 'ping_all_done') {
+    const btn = document.getElementById('pingAllBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '📶 تست پینگ همه'; }
+    showToast((data.okCount || 0) + ' سرور سالم پاسخ دادند');
+    loadSubs();
+  } else if (event === 'fastest_done') {
+    const btn = document.getElementById('fastestBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ انتخاب سریع‌ترین'; }
+    if (data && data.found && data.node) {
+      loadInitial();
+      loadSubs();
+      showToast('سریع‌ترین سرور انتخاب شد: ' + data.node.name + ' (' + data.node.pingMs + ' ms)');
+      switchTab('home');
+    } else {
+      showToast('سرور فعالی در لیست وجود ندارد');
+    }
+  } else if (event === 'ping_done') {
+    const badge = document.getElementById('pingBadge');
+    if (data && data.ms > 0) {
+      badge.textContent = data.ms + ' ms';
+      showToast('پینگ واقعی: ' + data.ms + ' میلی‌ثانیه');
+    } else {
+      badge.textContent = 'خطا';
+      showToast('پاسخی دریافت نشد');
+    }
+  } else if (event === 'geo_updated') {
+    const btn = document.getElementById('geoUpdateBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '⬇️ دانلود و به‌روزرسانی GeoIP و Geosite'; }
+    if (data && data.message) showToast(data.message);
+    refreshGeoStatus();
+  } else if (event === 'app_update_checked') {
+    const btn = document.getElementById('checkAppUpdBtn');
+    const inst = document.getElementById('installAppUpdBtn');
+    const box = document.getElementById('appUpdateBox');
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 بررسی نسخه جدید'; }
+    if (box) box.textContent = data.message || '';
+    if (data.hasUpdate && data.apkUrl) {
+      pendingApkUrl = data.apkUrl;
+      if (inst) inst.style.display = 'inline-block';
+    } else {
+      if (inst) inst.style.display = 'none';
+    }
+    if (data.message) showToast(data.message);
+  } else if (event === 'app_update_progress') {
+    const wrap = document.getElementById('appUpdateProgressWrap');
+    const bar = document.getElementById('appUpdateBar');
+    const pctLbl = document.getElementById('appUpdatePct');
+    const inst = document.getElementById('installAppUpdBtn');
+    if (wrap) wrap.style.display = 'block';
+    const pct = data.percent >= 0 ? data.percent : 0;
+    if (bar) bar.style.width = pct + '%';
+    const dlTxt = formatBytes(data.downloaded || 0);
+    const totTxt = data.total > 0 ? (' / ' + formatBytes(data.total)) : '';
+    if (pctLbl) {
+      pctLbl.textContent = pct >= 100
+        ? '✅ دانلود کامل شد — در حال باز کردن نصب‌کننده اندروید...'
+        : ('⏳ در حال دانلود و نصب مستقیم... ' + pct + '% (' + dlTxt + totTxt + ')');
+    }
+    if (inst) inst.textContent = pct >= 100 ? '📦 در حال نصب...' : ('⏳ در حال دانلود ' + pct + '%');
+  } else if (event === 'app_update_install') {
+    const inst = document.getElementById('installAppUpdBtn');
+    const box = document.getElementById('appUpdateBox');
+    if (inst) { inst.disabled = false; inst.textContent = '⬇️ دانلود و نصب مستقیم'; }
+    if (box && data.message) box.textContent = data.message;
+    if (data.message) showToast(data.message);
+  } else if (event === 'patterniha_ready') {
+    const b = document.getElementById('pattnFetchBtn');
+    if (b) { b.disabled = false; b.textContent = '🔥 دریافت و انتخاب سریع‌ترین اکانت رایگان پترنیها'; }
+    if (data && data.message) showToast(data.message);
+    loadInitial();
+    loadSubs();
+  } else if (event === 'core_updated') {
+    if (data && data.message) showToast(data.message);
+    loadCores();
+  } else if (event === 'apps_loaded') {
+    document.getElementById('splitMode').value = data.mode || 'all';
+    document.getElementById('splitCountBadge').textContent = (data.selectedCount || 0) + ' برنامه';
+    document.getElementById('splitAppsContainer').style.display = (data.mode && data.mode !== 'all') ? 'block' : 'none';
+    allInstalledApps = data.apps || [];
+    filterApps();
+  }
+};
+
+function switchTab(name) {
+  ['home', 'subs', 'traffic', 'cores'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('active', t === name);
+    document.getElementById('nav-' + t).classList.toggle('active', t === name);
+  });
+  if (name === 'subs') loadSubs();
+  else if (name === 'traffic') { loadTraffic(); refreshGeoStatus(); loadInstalledApps(); loadUsageChart(); refreshLiveConns(); }
+  else if (name === 'cores') { loadCores(); if (window.ZirgozarAndroid) document.getElementById('appVerBadge').textContent = 'v' + ZirgozarAndroid.getAppVersion(); }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0, val = bytes;
+  while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+  return val.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+}
+
+function formatDuration(sec) {
+  const s = Math.max(0, sec || 0);
+  return String(Math.floor(s / 3600)).padStart(2, '0') + ':' +
+         String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' +
+         String(s % 60).padStart(2, '0');
+}
+
+function selectEngine(eng) {
+  currentEngine = eng;
+  ['aether', 'patterniha', 'xray', 'singbox', 'mihomo'].forEach(k => {
+    document.getElementById('eng-' + k).classList.toggle('selected', k === eng);
+    document.getElementById('panel-' + k).style.display = k === eng ? 'block' : 'none';
+  });
+  updateActiveBadge();
+  saveForm();
+}
+
+function syncPattnInput() { document.getElementById('customNodeLink').value = document.getElementById('pattnNodeLink').value; saveForm(); }
+function fetchPatternihaFree() { if (!window.ZirgozarAndroid) return; const b = document.getElementById('pattnFetchBtn'); b.disabled = true; b.textContent = '⏳ در حال دریافت و تست پینگ اکانت‌های پترنیها...'; ZirgozarAndroid.fetchPatternihaFreeAsync(); }
+function syncSingboxInput() {
+  document.getElementById('customNodeLink').value = document.getElementById('singboxInput').value;
+  saveForm();
+}
+
+function updateActiveBadge() {
+  const pill = document.getElementById('activePill');
+  if (currentEngine === 'patterniha') pill.textContent = 'PATTERNIHA • FREE CORE';
+  else if (currentEngine === 'xray') pill.textContent = 'XRAY-CORE • NODE';
+  else if (currentEngine === 'singbox') pill.textContent = 'SING-BOX • HY2/TUIC/WG';
+  else if (currentEngine === 'mihomo') pill.textContent = 'MIHOMO • YAML';
+  else {
+    const p = (document.getElementById('protocol').value || 'masque').toUpperCase();
+    const t = (document.getElementById('transport').value || 'h2').toUpperCase();
+    const psi = document.getElementById('psiphon').value;
+    const reg = document.getElementById('region').value;
+    pill.textContent = (psi && psi !== 'off') ? `AETHER • PSIPHON (${reg || 'AUTO'})` : `AETHER • ${p} ${t}`;
+  }
+}
+
+function getFormPayload() {
+  const nodeLink = currentEngine === 'singbox'
+    ? document.getElementById('singboxInput').value.trim()
+    : (currentEngine === 'patterniha' ? document.getElementById('pattnNodeLink').value.trim() : document.getElementById('customNodeLink').value.trim());
+  return {
+    activeEngine: currentEngine,
+    customNodeLink: nodeLink,
+    mihomoConfig: document.getElementById('mihomoConfig').value,
+    protocol: document.getElementById('protocol').value,
+    transport: document.getElementById('transport').value,
+    scan: document.getElementById('scan').value,
+    ip: document.getElementById('ipMode').value || 'both',
+    psiphon: document.getElementById('psiphon').value || 'off',
+    psiphonMode: document.getElementById('psiphonMode').value || 'direct',
+    region: document.getElementById('region').value || '',
+    tor: document.getElementById('torMode').value || 'off',
+    remark: document.getElementById('remark').value.trim() || '111111',
+    noize: document.getElementById('noize').value,
+    fragment: document.getElementById('fragment').checked,
+    quickReconnect: document.getElementById('quickReconnect').checked,
+    ech: document.getElementById('ech').checked,
+    fingerprint: document.getElementById('fingerprint').value,
+    peer: document.getElementById('peer').value.trim(),
+    innerPeer: '',
+    sni: document.getElementById('sni').value.trim() || 'chatgpt.com',
+    allowLan: document.getElementById('allowLan').checked,
+    lanUser: document.getElementById('lanUser').value.trim(),
+    lanPass: document.getElementById('lanPass').value.trim(),
+    githubRepo: document.getElementById('githubRepo').value.trim() || 'mavikernel-crypto/zirgozar_mobile_android',
+    perfProfile: document.getElementById('perfProfile').value || 'low',
+    privacyShield: document.getElementById('privacyShield').checked,
+    chainMode: document.getElementById('chainMode').value || 'off',
+    torBridges: document.getElementById('torBridges').value || '',
+    loadBalanceMode: document.getElementById('loadBalanceMode').value || 'off',
+    themeMode: document.getElementById('themeMode').value || 'cinema',
+    dnsMode: document.getElementById('dnsMode').value || 'doh',
+    iranDns: document.getElementById('iranDns').value || 'localhost',
+    globalFragment: document.getElementById('globalFragment').checked,
+    globalMux: document.getElementById('globalMux').checked,
+    proxyOnly: document.getElementById('proxyOnly').checked,
+    startOnBoot: document.getElementById('startOnBoot').checked,
+    biometricLock: document.getElementById('biometricLock').checked,
+    subKeepFilter: document.getElementById('subKeepFilter').value.trim(),
+    subDiscardFilter: document.getElementById('subDiscardFilter').value.trim(),
+    aiMode: document.getElementById('aiMode').checked,
+    liveInspector: document.getElementById('liveInspector').checked,
+    smartSleep: document.getElementById('smartSleep').checked,
+    ultraEcoAuto: document.getElementById('ultraEcoAuto').checked,
+    ghostDetector: document.getElementById('ghostDetector').checked,
+    zeroTraceDisconnect: document.getElementById('zeroTraceDisconnect').checked,
+    dnsttDomain: (document.getElementById('dnsttDomain').value || '').trim(),
+    dnsttPubkey: (document.getElementById('dnsttPubkey').value || '').trim(),
+    dnsttResolver: (document.getElementById('dnsttResolver').value || '1.1.1.1:53').trim(),
+    dailyDataCapMb: parseInt(document.getElementById('dailyDataCapMb').value || '0', 10) || 0,
+    autoFailover: document.getElementById('autoFailover').checked,
+    ipv6Protect: document.getElementById('ipv6Protect').checked,
+    autoUpdate24h: document.getElementById('autoUpdate24h').checked
+  };
+}
+
+function applyConfigToUi(cfg) {
+  currentEngine = cfg.activeEngine || 'aether';
+  document.getElementById('customNodeLink').value = cfg.customNodeLink || '';
+  document.getElementById('singboxInput').value = cfg.customNodeLink || '';
+  document.getElementById('pattnNodeLink').value = cfg.customNodeLink || '';
+  document.getElementById('perfProfile').value = cfg.perfProfile || 'low';
+  document.getElementById('privacyShield').checked = !!cfg.privacyShield;
+  document.getElementById('chainMode').value = cfg.chainMode || 'off';
+  document.getElementById('torBridges').value = cfg.torBridges || '';
+  document.getElementById('torBridgesBox').style.display = (cfg.tor && cfg.tor !== 'off') ? 'block' : 'none';
+  document.getElementById('loadBalanceMode').value = cfg.loadBalanceMode || 'off';
+  document.getElementById('themeMode').value = cfg.themeMode || 'cinema';
+  applyTheme(cfg.themeMode || 'cinema');
+  document.getElementById('dnsMode').value = cfg.dnsMode || 'doh';
+  document.getElementById('iranDns').value = cfg.iranDns || 'localhost';
+  document.getElementById('globalFragment').checked = !!cfg.globalFragment;
+  document.getElementById('globalMux').checked = !!cfg.globalMux;
+  document.getElementById('proxyOnly').checked = !!cfg.proxyOnly;
+  document.getElementById('startOnBoot').checked = !!cfg.startOnBoot;
+  document.getElementById('biometricLock').checked = !!cfg.biometricLock;
+  document.getElementById('subKeepFilter').value = cfg.subKeepFilter || '';
+  document.getElementById('subDiscardFilter').value = cfg.subDiscardFilter || '';
+  document.getElementById('aiMode').checked = cfg.aiMode !== false;
+  document.getElementById('liveInspector').checked = !!cfg.liveInspector;
+  document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
+  document.getElementById('ultraEcoAuto').checked = cfg.ultraEcoAuto !== false;
+  document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
+  document.getElementById('zeroTraceDisconnect').checked = !!cfg.zeroTraceDisconnect;
+  document.getElementById('dnsttDomain').value = cfg.dnsttDomain || '';
+  document.getElementById('dnsttPubkey').value = cfg.dnsttPubkey || '';
+  document.getElementById('dnsttResolver').value = cfg.dnsttResolver || '1.1.1.1:53';
+  document.getElementById('dailyDataCapMb').value = String(cfg.dailyDataCapMb || 0);
+  document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
+  document.getElementById('protocol').value = cfg.protocol || 'masque';
+  document.getElementById('transport').value = cfg.transport || 'h2';
+  document.getElementById('scan').value = cfg.scan || 'balanced';
+  document.getElementById('fingerprint').value = cfg.fingerprint || 'firefox';
+  document.getElementById('sni').value = cfg.sni || 'chatgpt.com';
+  document.getElementById('ipMode').value = cfg.ip || 'both';
+  document.getElementById('psiphon').value = cfg.psiphon || 'off';
+  document.getElementById('psiphonMode').value = cfg.psiphonMode || 'direct';
+  document.getElementById('region').value = cfg.region != null ? cfg.region : 'DE';
+  document.getElementById('torMode').value = cfg.tor || 'off';
+  document.getElementById('remark').value = cfg.remark || '111111';
+  document.getElementById('noize').value = cfg.noize || 'firewall';
+  document.getElementById('fragment').checked = !!cfg.fragment;
+  document.getElementById('ech').checked = !!cfg.ech;
+  document.getElementById('quickReconnect').checked = cfg.quickReconnect !== false;
+  document.getElementById('peer').value = cfg.peer || '';
+  document.getElementById('allowLan').checked = !!cfg.allowLan;
+  document.getElementById('lanUser').value = cfg.lanUser || '';
+  document.getElementById('lanPass').value = cfg.lanPass || '';
+  document.getElementById('githubRepo').value = cfg.githubRepo || 'mavikernel-crypto/zirgozar_mobile_android';
+  document.getElementById('lanAuthBox').style.display = cfg.allowLan ? 'grid' : 'none';
+  document.getElementById('autoFailover').checked = cfg.autoFailover !== false;
+  document.getElementById('ipv6Protect').checked = cfg.ipv6Protect !== false;
+  document.getElementById('autoUpdate24h').checked = cfg.autoUpdate24h !== false;
+  if (cfg.shareLink) document.getElementById('linkInput').value = cfg.shareLink;
+
+  ['aether', 'patterniha', 'xray', 'singbox', 'mihomo'].forEach(k => {
+    document.getElementById('eng-' + k).classList.toggle('selected', k === currentEngine);
+    document.getElementById('panel-' + k).style.display = k === currentEngine ? 'block' : 'none';
+  });
+  updateActiveBadge();
+}
+
+function loadInitial() {
+  if (window.ZirgozarAndroid) {
+    try { applyConfigToUi(JSON.parse(ZirgozarAndroid.getConfig())); } catch (e) {}
+  }
+}
+
+function onProtoChange() {
+  const p = document.getElementById('protocol').value;
+  const nz = document.getElementById('noize');
+  if (p === 'wg' || p === 'gool') { if (nz.value === 'firewall' || nz.value === 'gfw') nz.value = 'balanced'; }
+  else { if (nz.value === 'balanced' || nz.value === 'aggressive') nz.value = 'firewall'; }
+  updateActiveBadge();
+  saveForm();
+}
+
+function saveForm(notify) {
+  updateActiveBadge();
+  const payload = getFormPayload();
+  if (window.ZirgozarAndroid) {
+    ZirgozarAndroid.saveConfig(JSON.stringify(payload));
+    const updated = JSON.parse(ZirgozarAndroid.getConfig());
+    if (updated.shareLink) document.getElementById('linkInput').value = updated.shareLink;
+    if (notify) showToast('تنظیمات ذخیره شد');
+  }
+}
+
+function resetDefault() {
+  if (window.ZirgozarAndroid) {
+    const res = ZirgozarAndroid.resetDefaultPreset();
+    if (res) { applyConfigToUi(JSON.parse(res)); showToast('لینک پیش‌فرض Aether بارگذاری شد'); }
+  }
+}
+
+function importLink() {
+  const link = document.getElementById('linkInput').value.trim();
+  if (!link) { showToast('لطفاً لینک را وارد کنید'); return; }
+  if (window.ZirgozarAndroid) ZirgozarAndroid.importAetherLink(link);
+}
+
+function openQrScanner() { if (window.ZirgozarAndroid) ZirgozarAndroid.openQrScanner(); }
+function openFileImporter() { if (window.ZirgozarAndroid) ZirgozarAndroid.openFileImporter(); }
+function onLanToggle() {
+  document.getElementById('lanAuthBox').style.display = document.getElementById('allowLan').checked ? 'grid' : 'none';
+  saveForm(true);
+}
+function checkAppUpdate() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const btn = document.getElementById('checkAppUpdBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ در حال بررسی گیت‌هاب...';
+  ZirgozarAndroid.checkAppUpdateAsync();
+}
+function installAppUpdate() {
+  if (!window.ZirgozarAndroid || !pendingApkUrl) return;
+  const inst = document.getElementById('installAppUpdBtn');
+  inst.disabled = true;
+  inst.textContent = '⏳ در حال شروع دانلود...';
+  const wrap = document.getElementById('appUpdateProgressWrap');
+  if (wrap) wrap.style.display = 'block';
+  const bar = document.getElementById('appUpdateBar');
+  if (bar) bar.style.width = '2%';
+  ZirgozarAndroid.installAppUpdateAsync(pendingApkUrl);
+}
+
+function applyTheme(mode) {
+  document.body.classList.remove('theme-amoled', 'theme-emerald');
+  if (mode === 'amoled') document.body.classList.add('theme-amoled');
+  else if (mode === 'emerald') document.body.classList.add('theme-emerald');
+}
+function onThemeChange() { applyTheme(document.getElementById('themeMode').value); saveForm(true); }
+function activateAiMode() { if (!window.ZirgozarAndroid) return; const res = ZirgozarAndroid.applyAiModePreset(); if (res) { applyConfigToUi(JSON.parse(res)); showToast('حالت ویژه هوش مصنوعی (Aether + Psiphon DE) فعال شد!'); } }
+function rotateAiRegion() {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.rotateAiPsiphonRegion();
+  if (raw) {
+    const cfg = JSON.parse(raw);
+    applyConfigToUi(cfg);
+    showToast('کشور سایفون به ' + (cfg.region || 'AUTO') + ' تغییر کرد و اتصال در حال تازه‌سازی است...');
+  }
+}
+let aiAutoFinding = false;
+function startAutoFindAi() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('aiAutoFindBtn');
+  if (aiAutoFinding) {
+    ZirgozarAndroid.cancelAutoFindAi();
+    if (b) b.textContent = '⏳ در حال لغو...';
+    return;
+  }
+  aiAutoFinding = true;
+  if (b) b.textContent = '⏹ لغو جستجو (در حال شروع...)';
+  ZirgozarAndroid.autoFindCleanAiRegionAsync();
+}
+function applyTrafficPreset(preset) {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.applyRoutingPreset(preset);
+  if (raw) {
+    const res = JSON.parse(raw);
+    showToast(res.message || 'الگو اعمال شد');
+    if (typeof loadTraffic === 'function') loadTraffic();
+  }
+}
+function switchWarmEndpoint() {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.rotateWarmEndpoint();
+  if (raw) {
+    const cfg = JSON.parse(raw);
+    applyConfigToUi(cfg);
+    showToast('اندپوینت رزرو اعمال شد: ' + (cfg.peer || ''));
+  }
+}
+function openKillSwitch() {
+  if (!window.ZirgozarAndroid) return;
+  showToast('در صفحه بازشده، زیرگذر را انتخاب و Always-on VPN + Block connections without VPN را روشن کنید');
+  ZirgozarAndroid.openSystemVpnSettings();
+}
+function updateOnlineAdBlock() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('onlineAdBlockBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال دریافت لیست ضدتبلیغ...'; }
+  ZirgozarAndroid.updateOnlineAdBlockAsync();
+}
+function shareBundleQr() {
+  if (!window.ZirgozarAndroid) return;
+  const bundle = ZirgozarAndroid.getBundleQrLink();
+  if (bundle) {
+    ZirgozarAndroid.copyText(bundle);
+    showToast('لینک بسته یکپارچه (کانفیگ + قوانین) کپی شد! می‌توانید روی گوشی دوم ایمپورت کنید.');
+  }
+}
+function rotateSmartSni() {
+  if (!window.ZirgozarAndroid) return;
+  const res = JSON.parse(ZirgozarAndroid.rotateSmartSni());
+  if (res && res.sni) {
+    document.getElementById('sni').value = res.sni;
+    showToast(res.message || ('SNI به ' + res.sni + ' تغییر کرد'));
+  }
+}
+function runFragTuner() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('fragTunerBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال تست اپراتور...'; }
+  ZirgozarAndroid.runFragmentTunerAsync();
+}
+function runSslGeoGuard() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('sslGeoBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال بررسی...'; }
+  ZirgozarAndroid.runSslAndGeoGuardAsync();
+}
+function runStreamCheck() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('streamCheckBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال تست...'; }
+  ZirgozarAndroid.runStreamingCheckAsync();
+}
+function runNetLab() {
+  if (!window.ZirgozarAndroid) return;
+  const host = (document.getElementById('netLabHost').value || 'chatgpt.com').trim();
+  const b = document.getElementById('netLabBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳...'; }
+  ZirgozarAndroid.runNetworkLabAsync(host);
+}
+function runLeakTest() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('leakTestBtn');
+  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست نشت DNS و IP...</span>'; }
+  ZirgozarAndroid.runLeakTestAsync();
+}
+function runAiUnlockCheck() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('aiCheckBtn');
+  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست...</span>'; }
+  ZirgozarAndroid.checkAiUnlockAsync();
+}
+function openTelegramProxy() {
+  if (window.ZirgozarAndroid) ZirgozarAndroid.openTelegramProxy();
+}
+function pauseResume() { if (window.ZirgozarAndroid) ZirgozarAndroid.pauseResumeVpn(); }
+function runSpeedTest() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('speedBtn');
+  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست...</span>'; }
+  ZirgozarAndroid.runSpeedBenchmarkAsync();
+}
+function runIspTuner() {
+  if (!window.ZirgozarAndroid) return;
+  showToast('در حال تحلیل شبکه و اعمال تنظیمات بهینه...');
+  ZirgozarAndroid.runIspAutoTunerAsync();
+}
+function runRealSift() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('siftBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال غربال...'; }
+  ZirgozarAndroid.realDelaySiftAsync();
+}
+function runGeoTest() {
+  if (!window.ZirgozarAndroid) return;
+  const q = document.getElementById('geoTestInput').value.trim();
+  const res = JSON.parse(ZirgozarAndroid.testGeoRoute(q));
+  const map = { DIRECT: '🟢 مستقیم (Direct)', PROXY: '🔵 تونل VPN (Proxy)', BLOCK: '🔴 مسدود (Block)' };
+  document.getElementById('geoTestResult').textContent = (map[res.action] || res.action) + ' — ' + (res.reason || '');
+}
+function refreshLiveConns() {
+  if (!window.ZirgozarAndroid) return;
+  const list = JSON.parse(ZirgozarAndroid.getLiveConnections());
+  const box = document.getElementById('liveConnsBox');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<p style="font-size:11.5px;color:var(--muted);text-align:center;margin:6px 0;">هنوز اتصالی ثبت نشده است (پس از اتصال VPN دوباره بروزرسانی کنید).</p>';
+    return;
+  }
+  list.slice(0, 25).forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'live-conn-row';
+    const badgeCls = c.target === 'direct' ? 'tag-direct' : (c.target === 'block' ? 'tag-block' : 'tag-proxy');
+    row.innerHTML = `
+      <div style="min-width:0;flex:1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+        <span style="color:#fff;font-weight:700;">${esc(c.host)}</span>
+        <span style="color:var(--muted);font-size:9.5px;margin-left:5px;">${esc(c.time)}</span>
+      </div>
+      <span class="rule-tag ${badgeCls}">${esc(c.target)}</span>
+      <button class="btn pill-nowrap btn-qd" style="padding:2px 6px !important;font-size:9.5px !important;">مستقیم</button>
+      <button class="btn pill-nowrap btn-qp" style="padding:2px 6px !important;font-size:9.5px !important;">تونل</button>`;
+    row.querySelector('.btn-qd').onclick = () => { ZirgozarAndroid.quickRouteDomain(c.host, 'direct'); showToast(c.host + ' به مسیر مستقیم اضافه شد'); loadTraffic(); };
+    row.querySelector('.btn-qp').onclick = () => { ZirgozarAndroid.quickRouteDomain(c.host, 'proxy'); showToast(c.host + ' به مسیر تونل اضافه شد'); loadTraffic(); };
+    box.appendChild(row);
+  });
+}
+
+function exportBackup() {
+  if (!window.ZirgozarAndroid) return;
+  const pwd = prompt('برای رمزنگاری بکاپ با AES-256-GCM یک رمز عبور وارد کنید (یا برای بکاپ معمولی خالی بگذارید و OK بزنید):', '');
+  if (pwd === null) return;
+  ZirgozarAndroid.exportBackupWithPassword(pwd.trim());
+}
+
+function loadNetProfiles() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const p = JSON.parse(ZirgozarAndroid.getNetworkProfilesStatus());
+    document.getElementById('curNetBadge').textContent = p.currentNetworkLabel || 'Wi-Fi';
+    document.getElementById('autoNetSwitch').checked = !!p.autoSwitch;
+    document.getElementById('wifiProfLbl').textContent = p.wifiProfile || 'ذخیره نشده';
+    document.getElementById('mobProfLbl').textContent = p.mobileProfile || 'ذخیره نشده';
+  } catch (e) {}
+}
+function toggleAutoNetSwitch() {
+  if (!window.ZirgozarAndroid) return;
+  ZirgozarAndroid.setAutoNetworkSwitch(document.getElementById('autoNetSwitch').checked);
+  showToast('تنظیمات سوئیچ هوشمند شبکه ذخیره شد');
+}
+function saveNetProfile(netType) {
+  saveForm(false);
+  if (window.ZirgozarAndroid && ZirgozarAndroid.saveCurrentToNetworkProfile(netType)) {
+    loadNetProfiles();
+    showToast(netType === 'mobile' ? 'تنظیمات فعلی برای دیتای موبایل ذخیره شد' : 'تنظیمات فعلی برای Wi-Fi ذخیره شد');
+  }
+}
+
+function loadUsageChart() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const d = JSON.parse(ZirgozarAndroid.getUsageAnalytics());
+    document.getElementById('statToday').textContent = formatBytes(d.todayTotal || 0);
+    document.getElementById('statMonth').textContent = formatBytes(d.monthTotal || 0);
+    const days = d.last7Days || [];
+    const maxVal = Math.max(1, ...days.map(x => x.total || 0));
+    const chart = document.getElementById('usageChart');
+    chart.innerHTML = '';
+    days.forEach(item => {
+      const pct = Math.max(8, Math.round(((item.total || 0) / maxVal) * 100));
+      const col = document.createElement('div');
+      col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;';
+      col.innerHTML = `
+        <div style="width:100%;max-width:26px;height:${pct}%;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#38bdf8,#2563eb);" title="${esc(formatBytes(item.total || 0))}"></div>
+        <span style="font-size:9.5px;color:var(--muted);direction:ltr;">${esc(item.label)}</span>`;
+      chart.appendChild(col);
+    });
+  } catch (e) {}
+}
+function clearUsageStats() {
+  if (window.ZirgozarAndroid && ZirgozarAndroid.clearUsageAnalytics()) {
+    loadUsageChart();
+    showToast('آمار مصرف پاک شد');
+  }
+}
+
+function showQrModal() {
+  const link = document.getElementById('linkInput').value.trim();
+  if (!link || !window.ZirgozarQR) return;
+  const host = document.getElementById('qrSvgHost');
+  host.innerHTML = '';
+  const svg = window.ZirgozarQR.svg(link, 230);
+  if (svg) host.appendChild(svg);
+  document.getElementById('qrModal').classList.add('open');
+}
+
+function copyShareLink() {
+  const link = document.getElementById('linkInput').value.trim();
+  if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => showToast('لینک اشتراک کپی شد'));
+}
+
+function clearCache() { if (window.ZirgozarAndroid && ZirgozarAndroid.clearCache()) showToast('کش درگاه‌ها پاک شد'); }
+function copyLogs() {
+  const txt = document.getElementById('logBox').textContent;
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('متن کنسول کپی شد'));
+}
+
+function testPing() {
+  if (!window.ZirgozarAndroid) return;
+  document.getElementById('pingBadge').textContent = '...';
+  ZirgozarAndroid.measurePingAsync();
+}
+
+function toggleConnect() {
+  saveForm(false);
+  if (window.ZirgozarAndroid) ZirgozarAndroid.toggleConnection();
+}
+
+function saveAndConnect() {
+  saveForm(true);
+  if (window.ZirgozarAndroid) {
+    const st = JSON.parse(ZirgozarAndroid.getStatus(lastLogVer));
+    if (st.status !== 'CONNECTED' && st.status !== 'CONNECTING') ZirgozarAndroid.toggleConnection();
+  }
+}
+
+/* ---------- Endpoint Scan ---------- */
+function openScanModal() {
+  const payload = getFormPayload();
+  document.getElementById('scanModal').classList.add('open');
+  document.getElementById('scanEndpointResult').style.display = 'none';
+  document.getElementById('scanConnectBtn').style.display = 'none';
+  document.getElementById('scanStopBtn').disabled = false;
+  document.getElementById('scanStatusMsg').textContent = 'در حال شروع اسکن اندپوینت...';
+  document.getElementById('scanLogBox').textContent = 'Initializing Aether scanner...';
+
+  if (window.ZirgozarAndroid) {
+    ZirgozarAndroid.startEndpointScan(JSON.stringify(payload));
+    if (scanTimer) clearInterval(scanTimer);
+    scanTimer = setInterval(pollScan, 1000);
+  }
+}
+
+function pollScan() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const s = JSON.parse(ZirgozarAndroid.getEndpointScanStatus());
+    document.getElementById('scanStatusMsg').textContent = s.message || '';
+    if (s.logs) { const box = document.getElementById('scanLogBox'); box.textContent = s.logs; box.scrollTop = box.scrollHeight; }
+    if (s.state === 'found' && s.outer) {
+      const ep = s.inner ? (s.outer + ' -> ' + s.inner) : s.outer;
+      const pill = document.getElementById('scanEndpointResult');
+      pill.textContent = 'Endpoint: ' + ep;
+      pill.style.display = 'block';
+      document.getElementById('peer').value = s.outer;
+      document.getElementById('scanStopBtn').disabled = true;
+      document.getElementById('scanConnectBtn').style.display = 'inline-block';
+      loadInitial();
+      clearInterval(scanTimer);
+    } else if (s.state === 'error' || s.state === 'cancelled') {
+      document.getElementById('scanStopBtn').disabled = true;
+      clearInterval(scanTimer);
+    }
+  } catch (e) {}
+}
+
+function cancelScan() { if (window.ZirgozarAndroid) ZirgozarAndroid.cancelEndpointScan(); document.getElementById('scanStopBtn').disabled = true; }
+function closeScanModal() { if (scanTimer) clearInterval(scanTimer); document.getElementById('scanModal').classList.remove('open'); }
+function closeAndConnect() { closeScanModal(); saveAndConnect(); }
+
+/* ---------- Subscriptions & Nodes ---------- */
+function loadSubs() {
+  if (!window.ZirgozarAndroid) return;
+  subState = JSON.parse(ZirgozarAndroid.getSubscriptionsState());
+  const srcBox = document.getElementById('subSourcesList');
+  srcBox.innerHTML = '';
+  (subState.sources || []).forEach(s => {
+    const isEn = s.enabled !== false;
+    const card = document.createElement('div');
+    card.className = 'sub-card';
+    card.style.opacity = isEn ? '1' : '0.62';
+    card.innerHTML = `
+      <div class="rule-head" style="align-items:center;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <strong style="font-size:13px;">${esc(s.name)}</strong>
+          <span class="engine-badge">${isEn ? (Number(s.nodeCount || 0) + ' سرور') : 'غیرفعال'}</span>
+        </div>
+        <label class="switch" style="flex-shrink:0;"><input type="checkbox" class="sub-en-chk" ${isEn ? 'checked' : ''}><span class="slider"></span></label>
+      </div>
+      <div style="font-size:10.5px;color:var(--muted);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;">${esc(s.url)}</div>
+      <div class="btn-row">
+        <button class="btn btn-primary btn-ref" ${isEn ? '' : 'disabled style="opacity:0.5;"'}>🔄 به‌روزرسانی</button>
+        <button class="btn btn-danger btn-del" style="flex:0 0 76px;">حذف</button>
+      </div>`;
+    card.querySelector('.sub-en-chk').onchange = (ev) => toggleSubEnabled(s.id, ev.target.checked);
+    card.querySelector('.btn-ref').onclick = () => refreshSub(s.id);
+    card.querySelector('.btn-del').onclick = () => deleteSub(s.id);
+    srcBox.appendChild(card);
+  });
+  renderNodes();
+}
+
+function addSub() {
+  const name = document.getElementById('subName').value.trim();
+  const url = document.getElementById('subUrl').value.trim();
+  if (!url) { showToast('لطفاً لینک اشتراک را وارد کنید'); return; }
+  const btn = document.getElementById('addSubBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ در حال دریافت سرورها...';
+  ZirgozarAndroid.addSubscriptionAsync(name, url);
+}
+
+function toggleSubEnabled(subId, enabled) {
+  if (!window.ZirgozarAndroid) return;
+  ZirgozarAndroid.toggleSubscription(subId, enabled);
+  showToast(enabled ? 'اشتراک فعال شد (سرورها در لیست قرار گرفتند)' : 'اشتراک غیرفعال شد (سرورها از لیست مخفی شدند)');
+  loadSubs();
+}
+function saveAetherToList() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const raw = ZirgozarAndroid.saveCurrentAetherNode();
+  if (raw) {
+    const n = JSON.parse(raw);
+    showToast('پروفایل Aether به لیست سرورها اضافه شد: ' + n.name);
+    loadSubs();
+  }
+}
+function refreshSub(subId) { showToast('در حال به‌روزرسانی اشتراک...'); ZirgozarAndroid.refreshSubscriptionAsync(subId); }
+function deleteSub(subId) { ZirgozarAndroid.deleteSubscription(subId); showToast('اشتراک حذف شد'); loadSubs(); }
+function clearNodes() { ZirgozarAndroid.clearAllNodes(); showToast('لیست سرورها پاک شد'); loadSubs(); }
+
+function pingSingleNode(ev, nodeId, btn) {
+  ev.stopPropagation();
+  if (!window.ZirgozarAndroid) return;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  ZirgozarAndroid.pingSingleNodeAsync(nodeId);
+}
+function togglePinNode(ev, nodeId) {
+  ev.stopPropagation();
+  if (!window.ZirgozarAndroid) return;
+  const pinned = ZirgozarAndroid.toggleNodePin(nodeId);
+  showToast(pinned ? 'سرور در بخش پین‌شده‌ها ذخیره شد ⭐' : 'سرور از پین‌شده‌ها خارج شد');
+  loadSubs();
+}
+
+function buildNodeRow(n) {
+  const isActive = subState.activeLink && subState.activeLink === n.link;
+  let pingHtml = '<span class="ping-tag">—</span>';
+  if (n.pingMs > 0) {
+    const cls = n.pingMs < 450 ? 'ping-good' : (n.pingMs < 1100 ? 'ping-mid' : 'ping-bad');
+    pingHtml = `<span class="ping-tag ${cls}">${Number(n.pingMs)} ms</span>`;
+  }
+  const row = document.createElement('div');
+  row.className = 'node-item' + (isActive ? ' active-node' : '');
+  row.innerHTML = `
+    <button type="button" class="pin-btn" style="background:none;border:none;font-size:16px;padding:2px 4px;cursor:pointer;line-height:1;color:${n.pinned ? '#fbbf24' : 'var(--muted)'};" title="پین کردن سرور">${n.pinned ? '⭐' : '☆'}</button>
+    <div class="node-meta">
+      <div class="node-name">${isActive ? '✅ ' : ''}${esc(n.flag || '🌐')} ${esc(n.name)}</div>
+      <div class="node-sub">${esc(n.host)}:${Number(n.port)}</div>
+    </div>
+    <span class="proto-tag">${esc(n.proto)}</span>
+    ${pingHtml}
+    <button type="button" class="sping-btn" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:8px;padding:3px 6px;font-size:12px;cursor:pointer;color:#7dd3fc;line-height:1;" title="تست پینگ واقعی همین سرور">📶</button>`;
+  row.querySelector('.pin-btn').onclick = (ev) => togglePinNode(ev, n.id);
+  row.querySelector('.sping-btn').onclick = (ev) => pingSingleNode(ev, n.id, ev.currentTarget);
+  row.onclick = () => chooseNode(n.id);
+  return row;
+}
+
+function renderNodes() {
+  const list = subState.nodes || [];
+  document.getElementById('nodeCountBadge').textContent = list.length;
+  const q = (document.getElementById('nodeSearch').value || '').toLowerCase();
+  const filtered = q ? list.filter(n => (n.name || '').toLowerCase().includes(q) || (n.host || '').toLowerCase().includes(q)) : list;
+  const box = document.getElementById('nodesList');
+  box.innerHTML = '';
+  if (!filtered.length) {
+    box.innerHTML = '<p style="font-size:12px;color:var(--muted);text-align:center;">سروری یافت نشد.</p>';
+    return;
+  }
+
+  const srcNameMap = {};
+  (subState.sources || []).forEach(s => { srcNameMap[s.id] = s.name; });
+
+  const groups = [];
+  const pinnedNodes = filtered.filter(n => !!n.pinned);
+  if (pinnedNodes.length) {
+    groups.push({ key: '__pinned__', title: '⭐ سرورهای پین‌شده (محبوب)', items: pinnedNodes });
+  }
+
+  const bySub = {};
+  const subOrder = [];
+  filtered.forEach(n => {
+    const sid = n.subId || 'manual';
+    if (!bySub[sid]) { bySub[sid] = []; subOrder.push(sid); }
+    bySub[sid].push(n);
+  });
+
+  subOrder.forEach(sid => {
+    let title = srcNameMap[sid] || '📥 سرورهای دستی / سایر';
+    if (sid === 'aether_builtin') title = '🛡️ پروفایل‌های داخلی Aether';
+    else if (sid === 'patterniha_free') title = '🔥 اکانت‌های رایگان پترنیها';
+    groups.push({ key: sid, title: title, items: bySub[sid] });
+  });
+
+  groups.forEach(g => {
+    const isCollapsed = !!collapsedGroups[g.key] && !q;
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:7px 10px;margin:8px 0 5px 0;background:rgba(30,41,59,0.72);border:1px solid var(--border);border-radius:11px;cursor:pointer;user-select:none;';
+    hdr.innerHTML = `<span style="font-size:12px;font-weight:800;color:#e2e8f0;">${isCollapsed ? '▸ ' : '▾ '}${esc(g.title)}</span><span class="engine-badge">${g.items.length}</span>`;
+    hdr.onclick = () => { collapsedGroups[g.key] = !collapsedGroups[g.key]; renderNodes(); };
+    box.appendChild(hdr);
+    if (!isCollapsed) {
+      g.items.forEach(n => box.appendChild(buildNodeRow(n)));
+    }
+  });
+}
+
+function chooseNode(nodeId) {
+  const raw = ZirgozarAndroid.activateNode(nodeId);
+  if (raw) {
+    const n = JSON.parse(raw);
+    loadInitial();
+    loadSubs();
+    showToast('سرور انتخاب شد: ' + n.name);
+    switchTab('home');
+  }
+}
+
+function pingAllNodes() {
+  const btn = document.getElementById('pingAllBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ در حال تست پینگ...';
+  ZirgozarAndroid.pingAllNodesAsync();
+}
+
+function pickFastestNode() {
+  const btn = document.getElementById('fastestBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ در حال یافتن سریع‌ترین...';
+  ZirgozarAndroid.selectFastestNodeAsync();
+}
+
+/* ---------- Per-App Split Tunneling (Async) ---------- */
+function loadInstalledApps() {
+  if (!window.ZirgozarAndroid) return;
+  const incSys = document.getElementById('showSysApps').checked;
+  ZirgozarAndroid.getInstalledAppsAsync(incSys);
+}
+
+function onSplitModeChange() {
+  const mode = document.getElementById('splitMode').value;
+  ZirgozarAndroid.setSplitTunnelMode(mode);
+  document.getElementById('splitAppsContainer').style.display = mode !== 'all' ? 'block' : 'none';
+  if (mode !== 'all' && !allInstalledApps.length) loadInstalledApps();
+  showToast('حالت اسپلیت تونلینگ ذخیره شد');
+}
+
+function filterApps() {
+  const q = (document.getElementById('appSearchInput').value || '').toLowerCase();
+  const list = q ? allInstalledApps.filter(a => (a.label || '').toLowerCase().includes(q) || (a.pkg || '').toLowerCase().includes(q)) : allInstalledApps;
+  const box = document.getElementById('appsList');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<p style="font-size:12px;color:var(--muted);text-align:center;">برنامه‌ای یافت نشد.</p>';
+    return;
+  }
+  list.forEach(a => {
+    const row = document.createElement('label');
+    row.className = 'app-row';
+    const iconHtml = a.icon ? `<img src="${esc(a.icon)}" alt="">` : '';
+    row.innerHTML = `
+      ${iconHtml}
+      <div class="app-info">
+        <strong>${esc(a.label)}</strong>
+        <small>${esc(a.pkg)}</small>
+      </div>
+      <input type="checkbox" ${a.selected ? 'checked' : ''}>`;
+    row.querySelector('input').onchange = (ev) => onToggleApp(a.pkg, ev.target.checked);
+    box.appendChild(row);
+  });
+}
+
+function onToggleApp(pkg, checked) {
+  const count = ZirgozarAndroid.toggleSplitApp(pkg, checked);
+  document.getElementById('splitCountBadge').textContent = count + ' برنامه';
+  const item = allInstalledApps.find(x => x.pkg === pkg);
+  if (item) item.selected = checked;
+}
+
+function autoSelectIranApps() {
+  const count = ZirgozarAndroid.autoSelectIranianApps();
+  showToast(count + ' برنامه ایرانی و بانکی انتخاب شد');
+  loadInstalledApps();
+}
+
+function clearSplitApps() {
+  ZirgozarAndroid.clearSplitSelection();
+  showToast('انتخاب برنامه‌ها پاک شد');
+  loadInstalledApps();
+}
+
+/* ---------- Traffic Management ---------- */
+function loadTraffic() {
+  if (!window.ZirgozarAndroid) return;
+  trafficState = JSON.parse(ZirgozarAndroid.getTrafficSettings());
+  document.getElementById('routeIr').checked = !!trafficState.routeIr;
+  document.getElementById('blockAds').checked = !!trafficState.blockAds;
+  document.getElementById('blockTorrent').checked = !!trafficState.blockTorrent;
+  document.getElementById('routeGames').checked = !!trafficState.routeGames;
+  document.getElementById('blockQuic').value = trafficState.blockQuic || 'auto';
+  document.getElementById('geoSource').value = trafficState.geoSource || 'chocolate4u_lite';
+  renderTrafficLists();
+}
+
+function renderTrafficLists() {
+  if (!trafficState) return;
+  const domBox = document.getElementById('directDomChips');
+  domBox.innerHTML = '';
+  (trafficState.directDomains || []).forEach((d, idx) => {
+    const sp = document.createElement('span');
+    sp.className = 'chip';
+    sp.innerHTML = `${esc(d)}<button>×</button>`;
+    sp.querySelector('button').onclick = () => removeDirectDom(idx);
+    domBox.appendChild(sp);
+  });
+
+  const ipBox = document.getElementById('directIpChips');
+  ipBox.innerHTML = '';
+  (trafficState.directIps || []).forEach((ip, idx) => {
+    const sp = document.createElement('span');
+    sp.className = 'chip';
+    sp.innerHTML = `${esc(ip)}<button>×</button>`;
+    sp.querySelector('button').onclick = () => removeDirectIp(idx);
+    ipBox.appendChild(sp);
+  });
+
+  const srBox = document.getElementById('shuntList');
+  srBox.innerHTML = '';
+  const actionLabels = { proxy: ['تونل (Proxy)', 'tag-proxy'], direct: ['مستقیم (Direct)', 'tag-direct'], block: ['مسدود (Block)', 'tag-block'] };
+  (trafficState.shuntRules || []).forEach((r, idx) => {
+    const lbl = actionLabels[r.action] || [r.action, 'tag-proxy'];
+    const div = document.createElement('div');
+    div.className = 'rule-item';
+    div.innerHTML = `
+      <div class="rule-head">
+        <strong style="font-size:12.5px;">${esc(r.remarks)}</strong>
+        <div>
+          <span class="rule-tag ${lbl[1]}">${esc(lbl[0])}</span>
+          <button class="btn btn-danger btn-del-sr" style="padding:2px 8px;margin-right:4px;">حذف</button>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);direction:ltr;text-align:left;">${esc((r.domains || []).join(', '))}</div>`;
+    div.querySelector('.btn-del-sr').onclick = () => removeShuntRule(idx);
+    srBox.appendChild(div);
+  });
+}
+
+function saveTraffic(silent) {
+  if (!trafficState) trafficState = JSON.parse(ZirgozarAndroid.getTrafficSettings());
+  trafficState.routeIr = document.getElementById('routeIr').checked;
+  trafficState.blockAds = document.getElementById('blockAds').checked;
+  trafficState.blockTorrent = document.getElementById('blockTorrent').checked;
+  trafficState.routeGames = document.getElementById('routeGames').checked;
+  trafficState.blockQuic = document.getElementById('blockQuic').value;
+  trafficState.geoSource = document.getElementById('geoSource').value;
+  ZirgozarAndroid.saveTrafficSettings(JSON.stringify(trafficState));
+  if (!silent) showToast('تنظیمات ترافیک ذخیره شد');
+}
+
+function addDirectDom() {
+  const inp = document.getElementById('newDirectDom');
+  const v = inp.value.trim();
+  if (!v) return;
+  trafficState.directDomains = (trafficState.directDomains || []).concat([v]);
+  inp.value = '';
+  renderTrafficLists();
+  saveTraffic();
+}
+function removeDirectDom(idx) { trafficState.directDomains.splice(idx, 1); renderTrafficLists(); saveTraffic(); }
+
+function addDirectIp() {
+  const inp = document.getElementById('newDirectIp');
+  const v = inp.value.trim();
+  if (!v) return;
+  trafficState.directIps = (trafficState.directIps || []).concat([v]);
+  inp.value = '';
+  renderTrafficLists();
+  saveTraffic();
+}
+function removeDirectIp(idx) { trafficState.directIps.splice(idx, 1); renderTrafficLists(); saveTraffic(); }
+
+function addShuntRule() {
+  const name = document.getElementById('srName').value.trim();
+  const action = document.getElementById('srAction').value;
+  const domRaw = document.getElementById('srDomains').value;
+  if (!name || !domRaw.trim()) { showToast('نام قانون و حداقل یک دامنه را وارد کنید'); return; }
+  const domains = domRaw.split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
+  trafficState.shuntRules = (trafficState.shuntRules || []).concat([{ id: 'sr_' + Date.now(), remarks: name, action: action, domains: domains, ips: [] }]);
+  document.getElementById('srName').value = '';
+  document.getElementById('srDomains').value = '';
+  renderTrafficLists();
+  saveTraffic();
+}
+function removeShuntRule(idx) { trafficState.shuntRules.splice(idx, 1); renderTrafficLists(); saveTraffic(); }
+
+function refreshGeoStatus() {
+  if (!window.ZirgozarAndroid) return;
+  const g = JSON.parse(ZirgozarAndroid.getGeoStatus());
+  const ipStr = g.geoipPresent ? `✅ GeoIP (${formatBytes(g.geoipSize)})` : '❌ GeoIP دانلود نشده';
+  const siteStr = g.geositePresent ? `✅ Geosite ${esc(g.geositeEdition)} (${formatBytes(g.geositeSize)})` : '❌ Geosite دانلود نشده';
+  document.getElementById('geoStatusBox').innerHTML = `${ipStr} &nbsp;|&nbsp; ${siteStr}`;
+}
+
+function updateGeo() {
+  const btn = document.getElementById('geoUpdateBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ در حال دانلود از گیت‌هاب...';
+  ZirgozarAndroid.updateGeoFilesAsync(document.getElementById('geoSource').value);
+}
+
+/* ---------- Core Manager (Async) ---------- */
+function loadCores() {
+  if (!window.ZirgozarAndroid) return;
+  const list = JSON.parse(ZirgozarAndroid.getCoresStatus());
+  const box = document.getElementById('coresList');
+  box.innerHTML = '';
+  list.forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'core-card';
+    card.innerHTML = `
+      <div class="rule-head">
+        <div>
+          <strong style="font-size:13.5px;">${esc(c.name)}</strong>
+          <span style="font-size:10px;color:var(--muted);margin-right:6px;">(${esc(c.arch)})</span>
+        </div>
+        <span class="ver-pill">${esc(c.version)}</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:9px;">${esc(c.role)}</div>
+      <button class="btn btn-primary btn-upd" style="width:100%;">🔄 بررسی آخرین نسخه و آپدیت ${esc(c.name)}</button>`;
+    const btn = card.querySelector('.btn-upd');
+    btn.onclick = () => {
+      btn.disabled = true;
+      btn.textContent = '⏳ در حال اتصال به گیت‌هاب...';
+      ZirgozarAndroid.updateCoreAsync(c.id);
+    };
+    box.appendChild(card);
+  });
+}
+
+/* ---------- Live Telemetry Polling ---------- */
+function pollStatus() {
+  if (!window.ZirgozarAndroid || document.hidden) return;
+  try {
+    const st = JSON.parse(ZirgozarAndroid.getStatus(lastLogVer));
+    const lbl = document.getElementById('powerLabel');
+    const txt = document.getElementById('statusText');
+
+    document.body.classList.remove('is-connected', 'is-connecting');
+    const pBtn = document.getElementById('pauseBtn');
+    const pLbl = document.getElementById('pauseLbl');
+    if (st.status === 'CONNECTED') {
+      document.body.classList.add('is-connected');
+      lbl.textContent = 'قطع اتصال';
+      if (pBtn && !st.isProxyOnly) {
+        pBtn.style.display = 'flex';
+        if (pLbl) pLbl.textContent = st.isPaused ? 'ادامه فوری' : 'توقف موقت';
+      }
+    } else {
+      if (pBtn) pBtn.style.display = 'none';
+      if (st.status === 'CONNECTING') {
+        document.body.classList.add('is-connecting');
+        lbl.textContent = 'توقف';
+      } else {
+        lbl.textContent = 'اتصال';
+      }
+    }
+
+    txt.textContent = st.message || 'آماده اتصال به شبکه آزاد';
+    document.getElementById('uptimeText').textContent = formatDuration(st.uptimeSec);
+  const hp = document.getElementById('healthScorePill');
+  if (hp) {
+    if (st.status === 'CONNECTED') {
+      let score = 50;
+      if (!st.isPaused) score += 10;
+      if (st.exitIpInfo) score += 15;
+      if (document.getElementById('dnsMode') && document.getElementById('dnsMode').value !== 'plain') score += 10;
+      if (document.getElementById('ipv6Protect') && document.getElementById('ipv6Protect').checked) score += 10;
+      if (st.lastPingMs > 0 && st.lastPingMs < 600) score += 5; else if (!st.isPaused) score += 3;
+      score = Math.min(100, score);
+      hp.style.display = 'inline-block';
+      hp.textContent = (score >= 85 ? '💚 سلامت: ' : '💛 سلامت: ') + score + '/100';
+      hp.style.color = score >= 85 ? '#6ee7b7' : '#fcd34d';
+    } else {
+      hp.style.display = 'none';
+    }
+  }
+  const rv = document.getElementById('routeVisualizer');
+  if (rv) {
+    if (st.status === 'CONNECTED') {
+      rv.style.display = 'block';
+      const rc = document.getElementById('rvCore');
+      const re = document.getElementById('rvExit');
+      if (rc) rc.textContent = (st.activeEngine || 'Aether').toUpperCase();
+      if (re) re.textContent = st.exitIpInfo ? st.exitIpInfo.split('•')[0].trim() : 'Tunnel';
+    } else {
+      rv.style.display = 'none';
+    }
+  }
+    document.getElementById('rxSpeed').textContent = formatBytes(st.rxSpeedBps) + '/s';
+    document.getElementById('txSpeed').textContent = formatBytes(st.txSpeedBps) + '/s';
+    document.getElementById('rxTotal').textContent = 'کل: ' + formatBytes(st.rxBytes);
+    document.getElementById('txTotal').textContent = 'کل: ' + formatBytes(st.txBytes);
+
+    const exitBox = document.getElementById('exitIpBanner');
+    if (st.exitIpInfo) {
+      exitBox.style.display = 'block';
+      exitBox.textContent = 'Exit -> ' + st.exitIpInfo;
+    } else {
+      exitBox.style.display = 'none';
+    }
+    const lanBox = document.getElementById('lanBanner');
+    if (st.lanProxyInfo) {
+      lanBox.style.display = 'block';
+      lanBox.textContent = 'Hotspot Proxy -> ' + st.lanProxyInfo;
+    } else {
+      lanBox.style.display = 'none';
+    }
+
+    if (st.lastPingMs && st.lastPingMs > 0) document.getElementById('pingBadge').textContent = st.lastPingMs + ' ms';
+    if (typeof st.logVer === 'number') lastLogVer = st.logVer;
+    if (st.logs !== undefined) {
+      const box = document.getElementById('logBox');
+      const atBottom = box.scrollHeight - box.scrollTop <= box.clientHeight + 30;
+      box.textContent = st.logs;
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) {}
+}
+
+loadInitial();
+loadNetProfiles();
+setInterval(pollStatus, 1500);
+
+function activateDnsttMode() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const dom = (document.getElementById('dnsttDomain').value || '').trim();
+  const pub = (document.getElementById('dnsttPubkey').value || '').trim();
+  if (!dom || !pub) {
+    showToast('لطفاً ابتدا دامنه NS و کلید عمومی (PubKey) سرور DNSTT را وارد کنید.');
+    return;
+  }
+  const raw = ZirgozarAndroid.activateDnsttEngine();
+  if (raw) {
+    applyConfigToUi(JSON.parse(raw));
+    showToast('حالت اضطراری DNSTT فعال شد — در حال برقراری تونل DNS...');
+  }
+}

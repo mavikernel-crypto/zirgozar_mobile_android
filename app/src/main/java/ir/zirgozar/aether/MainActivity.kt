@@ -135,6 +135,10 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = false
             allowContentAccess = false
             setGeolocationEnabled(false)
+            cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -234,6 +238,16 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         if (intent.action == "ir.zirgozar.aether.SHORTCUT_TOGGLE") {
             toggleVpnInternal()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            try { webView.clearCache(false) } catch (_: Throwable) {}
         }
     }
 
@@ -616,6 +630,28 @@ class MainActivity : AppCompatActivity() {
                 val res = SecurityDiagnostics.runNetworkDiagnosticsLab(host)
                 emitJsEvent("net_lab_done", res)
             }
+        }
+
+        @JavascriptInterface
+        fun activateDnsttEngine(): String {
+            val cur = AetherConfig.load(this@MainActivity)
+            val updated = cur.copy(
+                activeEngine = "dnstt",
+                selectedNodeLabel = "DNSTT (${cur.dnsttDomain.ifBlank { "DNS" }})"
+            )
+            AetherConfig.save(this@MainActivity, updated)
+            runOnUiThread {
+                val action = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                    ZirgozarVpnService.ACTION_RECONNECT
+                } else {
+                    ZirgozarVpnService.ACTION_START
+                }
+                ContextCompat.startForegroundService(
+                    this@MainActivity,
+                    Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { this.action = action }
+                )
+            }
+            return updated.toJson()
         }
 
         @JavascriptInterface

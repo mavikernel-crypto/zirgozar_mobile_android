@@ -244,6 +244,47 @@ class ZirgozarVpnService : VpnService() {
                         if (!sbReady || stopping.get()) throw IllegalStateException("هسته sing-box آماده نشد.")
                         VpnStateStore.appendLog("[OK] هسته sing-box آماده شد.")
                     }
+                    cfg.activeEngine == "dnstt" -> {
+                        val dnsttBin = CoreManager.resolveBinary(this, "dnstt")
+                            ?: throw IllegalStateException("باینری هسته اضطراری DNSTT (libdnstt.so) یافت نشد.")
+                        val domain = cfg.dnsttDomain.trim()
+                        val pubkey = cfg.dnsttPubkey.trim()
+                        val resolver = cfg.dnsttResolver.trim().ifEmpty { "1.1.1.1:53" }
+                        if (domain.isBlank() || pubkey.isBlank()) {
+                            throw IllegalStateException("برای تونل DNSTT، دامنه NS و کلید عمومی (PubKey) الزامی است.")
+                        }
+                        val cmd = mutableListOf(dnsttBin.absolutePath)
+                        when {
+                            resolver.startsWith("https://", ignoreCase = true) -> {
+                                cmd.add("-doh"); cmd.add(resolver)
+                            }
+                            resolver.startsWith("tls://", ignoreCase = true) || resolver.endsWith(":853") -> {
+                                cmd.add("-dot"); cmd.add(resolver.removePrefix("tls://"))
+                            }
+                            else -> {
+                                cmd.add("-udp"); cmd.add(if (resolver.contains(":")) resolver else "$resolver:53")
+                            }
+                        }
+                        cmd.add("-pubkey"); cmd.add(pubkey)
+                        cmd.add(domain)
+                        cmd.add("127.0.0.1:$BACKEND_SOCKS_PORT")
+                        VpnStateStore.appendLog("[DNSTT] راه‌اندازی تونل اضطراری DNS ($domain via $resolver)...")
+                        val proc = EndpointScanner.startBinaryWithFallback(
+                            this, "dnstt", cmd, cacheDir, extraEnv = goMemEnv
+                        )
+                        backendProcess = proc
+                        pipeLogs(proc, "DNSTT")
+                        var dnsttReady = false
+                        for (i in 1..40) {
+                            if (stopping.get() || !proc.isAlive) break
+                            if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { dnsttReady = true; break }
+                            Thread.sleep(300)
+                        }
+                        if (!dnsttReady || stopping.get()) {
+                            throw IllegalStateException("تونل DNSTT نتوانست روی پورت محلی بالا بیاید؛ دامنه، کلید عمومی و Resolver را بررسی کنید.")
+                        }
+                        VpnStateStore.appendLog("[OK] تونل اضطراری DNSTT آماده شد.")
+                    }
                     cfg.activeEngine == "mihomo" -> {
                         val mihomoBin = CoreManager.resolveBinary(this, "mihomo")
                             ?: throw IllegalStateException("هسته Mihomo یافت نشد.")
@@ -339,6 +380,7 @@ class ZirgozarVpnService : VpnService() {
                     "patterniha" -> cfg.selectedNodeLabel.ifBlank { "Xray Patterniha" }
                     "singbox" -> cfg.selectedNodeLabel.ifBlank { "sing-box" }
                     "mihomo" -> "Mihomo"
+                    "dnstt" -> "DNSTT (${cfg.dnsttDomain.ifBlank { "DNS" }})"
                     else -> if (cfg.psiphon != "off") "Aether + Psiphon (${cfg.region.ifBlank { "Auto" }})" else if (cfg.tor != "off") "Aether + Tor" else "Aether (${cfg.sni})"
                 }
                 VpnStateStore.connectedAtMs = System.currentTimeMillis()
