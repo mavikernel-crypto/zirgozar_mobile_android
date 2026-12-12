@@ -201,34 +201,34 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v12.5.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1250 + BUILD_NUM)) -PversionNameOverride="12.5.${BUILD_NUM}"
+          echo "RELEASE_TAG=v12.6.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1260 + BUILD_NUM)) -PversionNameOverride="12.6.${BUILD_NUM}"
 
       - name: Package ABI-Split & Universal Release APKs
         run: |
           set -e
           ls -lh app/build/outputs/apk/release/
           mkdir -p release-apks
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk release-apks/Zirgozar-Mobile-arm64-v8a.apk
-          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk release-apks/Zirgozar-Mobile-armeabi-v7a.apk
-          cp app/build/outputs/apk/release/app-universal-release.apk release-apks/Zirgozar-Mobile-universal.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk release-apks/Soomali-arm64-v8a.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk release-apks/Soomali-armeabi-v7a.apk
+          cp app/build/outputs/apk/release/app-universal-release.apk release-apks/Soomali-universal.apk
           ls -lh release-apks/
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v12.5-Sovereign-APKs
+          name: Soomali-v12.6-Sovereign-APKs
           path: release-apks/*.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
-          body: "Zirgozar Mobile v12.5 Sovereign by maviamin — 6 Cores (Aether, Xray, Patterniha, sing-box, Mihomo, DNSTT) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
+          name: "Soomali ${{ env.RELEASE_TAG }}"
+          body: "Soomali v12.6 Sovereign (Inspired by Zirgozar) by maviamin — 6 Cores (Aether, Xray, Patterniha, sing-box, Mihomo, DNSTT) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
           files: |
-            release-apks/Zirgozar-Mobile-arm64-v8a.apk
-            release-apks/Zirgozar-Mobile-armeabi-v7a.apk
-            release-apks/Zirgozar-Mobile-universal.apk
+            release-apks/Soomali-arm64-v8a.apk
+            release-apks/Soomali-armeabi-v7a.apk
+            release-apks/Soomali-universal.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
