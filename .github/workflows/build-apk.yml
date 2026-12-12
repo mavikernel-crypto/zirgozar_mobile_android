@@ -154,6 +154,22 @@ jobs:
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geoip-lite.dat" -o app/src/main/assets/geo/geoip.dat || true
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geosite-lite.dat" -o app/src/main/assets/geo/geosite.dat || true
 
+      - name: Setup Go & Build DNSTT Emergency Tunnel (libdnstt.so)
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Cross-Compile dnstt-client for Android (arm64-v8a & armeabi-v7a)
+        run: |
+          set -e
+          rm -rf /tmp/dnstt-src
+          git clone --depth 1 https://github.com/Mygod/dnstt.git /tmp/dnstt-src || git clone --depth 1 https://www.bamsoftware.com/git/dnstt.git /tmp/dnstt-src
+          cd /tmp/dnstt-src/dnstt-client
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnstt.so" .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libdnstt.so" .
+          chmod 755 "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnstt.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libdnstt.so"
+          ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnstt.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libdnstt.so"
+
       - name: Prepare Release Signing Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -185,8 +201,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v12.2.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle assembleRelease --no-daemon -PversionCodeOverride=$((1220 + BUILD_NUM)) -PversionNameOverride="12.2.${BUILD_NUM}"
+          echo "RELEASE_TAG=v12.3.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1230 + BUILD_NUM)) -PversionNameOverride="12.3.${BUILD_NUM}"
 
       - name: Rename Release APK
         run: |
@@ -195,7 +211,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v12.2-Hyperion-APK
+          name: Zirgozar-Mobile-v12.3-Zenith-APK
           path: Zirgozar-Mobile-Release.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
