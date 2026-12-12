@@ -201,25 +201,34 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v12.3.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1230 + BUILD_NUM)) -PversionNameOverride="12.3.${BUILD_NUM}"
+          echo "RELEASE_TAG=v12.4.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1240 + BUILD_NUM)) -PversionNameOverride="12.4.${BUILD_NUM}"
 
-      - name: Rename Release APK
+      - name: Package ABI-Split & Universal Release APKs
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Zirgozar-Mobile-Release.apk
+          set -e
+          ls -lh app/build/outputs/apk/release/
+          mkdir -p release-apks
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk release-apks/Zirgozar-Mobile-arm64-v8a.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk release-apks/Zirgozar-Mobile-armeabi-v7a.apk
+          cp app/build/outputs/apk/release/app-universal-release.apk release-apks/Zirgozar-Mobile-universal.apk
+          ls -lh release-apks/
 
-      - name: Upload APK Artifact
+      - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Zirgozar-Mobile-v12.3-Zenith-APK
-          path: Zirgozar-Mobile-Release.apk
+          name: Zirgozar-Mobile-v12.4-Quantum-APKs
+          path: release-apks/*.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Zirgozar Mobile ${{ env.RELEASE_TAG }}"
-          body: "Zirgozar Mobile v11 Apex by maviamin — 5 Cores + Psiphon/Tor, Load Balancing, Real-Delay Sift, Global Fragment/Mux, DoH, GeoView, Live Connections, Instant Pause, Proxy-Only, Biometric Lock & AMOLED UI."
-          files: Zirgozar-Mobile-Release.apk
+          body: "Zirgozar Mobile v12.4 Quantum by maviamin — 6 Cores (Aether, Xray, Patterniha, sing-box, Mihomo, DNSTT) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
+          files: |
+            release-apks/Zirgozar-Mobile-arm64-v8a.apk
+            release-apks/Zirgozar-Mobile-armeabi-v7a.apk
+            release-apks/Zirgozar-Mobile-universal.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
