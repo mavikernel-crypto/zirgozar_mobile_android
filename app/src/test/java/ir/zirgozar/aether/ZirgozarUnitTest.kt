@@ -77,4 +77,16 @@ class ZirgozarUnitTest {
         assertEquals(rule.domains, restored.domains)
         assertEquals(rule.ips, restored.ips)
     }
+
+    @Test
+    fun testAppUpdaterAbiSelection() {
+        val assets = org.json.JSONArray()
+            .put(org.json.JSONObject().put("name", "Zirgozar-Mobile-armeabi-v7a.apk").put("browser_download_url", "https://example.com/v7.apk"))
+            .put(org.json.JSONObject().put("name", "Zirgozar-Mobile-arm64-v8a.apk").put("browser_download_url", "https://example.com/arm64.apk"))
+            .put(org.json.JSONObject().put("name", "Zirgozar-Mobile-universal.apk").put("browser_download_url", "https://example.com/uni.apk"))
+
+        assertEquals("https://example.com/arm64.apk", AppUpdater.pickBestApkUrl(assets, arrayOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("https://example.com/v7.apk", AppUpdater.pickBestApkUrl(assets, arrayOf("armeabi-v7a")))
+        assertEquals("https://example.com/uni.apk", AppUpdater.pickBestApkUrl(assets, arrayOf("x86_64")))
+    }
 }

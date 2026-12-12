@@ -39,6 +39,13 @@ class ZirgozarVpnService : VpnService() {
     private val lifecycleLock = ReentrantLock()
     private val sessionSeq = AtomicLong(0L)
     @Volatile private var isScreenOn = true
+    private val standbyLock = Object()
+
+    private fun wakeStandbyLoop() {
+        synchronized(standbyLock) {
+            standbyLock.notifyAll()
+        }
+    }
     @Volatile private var screenOffSinceMs = 0L
     @Volatile private var idleBytesSinceScreenOff = 0L
     @Volatile private var autoSlept = false
@@ -76,6 +83,7 @@ class ZirgozarVpnService : VpnService() {
                         isScreenOn = true
                         screenOffSinceMs = 0L
                         idleBytesSinceScreenOff = 0L
+                        wakeStandbyLoop()
                         if (autoSlept && VpnStateStore.status == "CONNECTED" && VpnStateStore.isPaused) {
                             autoSlept = false
                             VpnStateStore.appendLog("[SmartSleep] صفحه روشن شد؛ ادامه فوری تونل...")
@@ -179,7 +187,15 @@ class ZirgozarVpnService : VpnService() {
                 val xrayBin = CoreManager.resolveBinary(this, xrayCoreId)
                     ?: CoreManager.resolveBinary(this, "xray")
                     ?: throw IllegalStateException("هسته مرکزی Xray در برنامه یافت نشد.")
-                val goMemEnv = mapOf("GOMAXPROCS" to "2", "GOMEMLIMIT" to "32MiB", "GOGC" to "25")
+                val initBm = getSystemService(BATTERY_SERVICE) as? BatteryManager
+                val initPct = initBm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+                val initCharging = initBm?.isCharging ?: false
+                val startUltraEco = cfg.ultraEcoAuto && !initCharging && initPct in 1..20
+                val goMemEnv = if (startUltraEco) {
+                    mapOf("GOMAXPROCS" to "1", "GOMEMLIMIT" to "24MiB", "GOGC" to "20")
+                } else {
+                    mapOf("GOMAXPROCS" to "2", "GOMEMLIMIT" to "32MiB", "GOGC" to "40")
+                }
 
                 val needAetherForChain = cfg.chainMode == "node_over_aether" &&
                     (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha") &&
@@ -389,7 +405,6 @@ class ZirgozarVpnService : VpnService() {
                 VpnStateStore.appendLog("[OK] اتصال کامل برقرار شد! تفکیک ترافیک ایران فعال است.")
                 updateNotification("متصل — زیرگذر ($engineLabel)")
                 ZirgozarTileService.requestSync(this)
-        ZirgozarWidgetProvider.updateAllWidgets(this)
                 ZirgozarWidgetProvider.updateAllWidgets(this)
 
                 // Fetch Exit IP & Country asynchronously through the active tunnel
@@ -399,7 +414,6 @@ class ZirgozarVpnService : VpnService() {
                         VpnStateStore.exitIpInfo = info
                         VpnStateStore.appendLog("[Exit] خروجی فعلی: $info")
                         ZirgozarTileService.requestSync(this)
-        ZirgozarWidgetProvider.updateAllWidgets(this)
                         ZirgozarWidgetProvider.updateAllWidgets(this)
                     }
                 }.start()
@@ -422,7 +436,11 @@ class ZirgozarVpnService : VpnService() {
                 autoSlept = false
 
                 while (!stopping.get() && xProc.isAlive && (backendProcess == null || backendProcess!!.isAlive)) {
-                    val stepSec = if (isScreenOn) 1L else 5L
+                    val stepSec = when {
+                        isScreenOn -> 1L
+                        ultraEcoActive || VpnStateStore.isPaused || autoSlept -> 30L
+                        else -> 20L
+                    }
                     if (!VpnStateStore.isPaused && !VpnStateStore.isProxyOnly) {
                         try {
                             val stats = TProxyService.TProxyGetStats()
@@ -546,7 +564,11 @@ class ZirgozarVpnService : VpnService() {
                             }
                         }
                     }
-                    Thread.sleep(stepSec * 1000L)
+                    synchronized(standbyLock) {
+                        if (!stopping.get()) {
+                            try { standbyLock.wait(stepSec * 1000L) } catch (_: InterruptedException) {}
+                        }
+                    }
                 }
 
                 if (!stopping.get() && !triggerFailover) {
@@ -630,9 +652,11 @@ class ZirgozarVpnService : VpnService() {
             "  address: 127.0.0.1\n" +
             "  udp: 'udp'\n" +
             "misc:\n" +
-            "  task-stack-size: 40960\n" +
+            "  task-stack-size: 24576\n" +
             "  connect-timeout: 5000\n" +
-            "  read-write-timeout: 60000\n" +
+            "  tcp-read-write-timeout: 45000\n" +
+            "  udp-read-write-timeout: 25000\n" +
+            "  read-write-timeout: 30000\n" +
             "  log-level: error\n"
         )
 
@@ -743,6 +767,7 @@ class ZirgozarVpnService : VpnService() {
     }
 
     private fun cleanupResources(keepStatus: Boolean = false) {
+        wakeStandbyLoop()
         lifecycleLock.lock()
         try {
             VpnStateStore.connectedAtMs = 0L

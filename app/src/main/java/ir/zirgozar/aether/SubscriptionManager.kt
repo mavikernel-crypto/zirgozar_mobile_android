@@ -288,7 +288,7 @@ object SubscriptionManager {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.3")
+                setRequestProperty("User-Agent", "v2rayNG/1.9.10 Zirgozar-Mobile/12.4")
             }
             if (conn.responseCode !in 200..299) throw IllegalStateException("خطای سرور: HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -411,6 +411,7 @@ object SubscriptionManager {
                 redirectErrorStream(true)
                 environment()["GOMAXPROCS"] = "1"
                 environment()["GOMEMLIMIT"] = "16MiB"
+                environment()["GOGC"] = "25"
             }.start()
 
             var opened = false
@@ -586,7 +587,7 @@ object SubscriptionManager {
             }
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.3")
+            conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.4")
             var totalBytes = 0L
             conn.inputStream.use { input ->
                 val buf = ByteArray(16384)

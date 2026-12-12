@@ -1260,7 +1260,8 @@ function pollStatus() {
     if (st.logs !== undefined) {
       const box = document.getElementById('logBox');
       const atBottom = box.scrollHeight - box.scrollTop <= box.clientHeight + 30;
-      box.textContent = st.logs;
+      const logLines = String(st.logs || '').split('\n');
+      box.textContent = logLines.length > 100 ? logLines.slice(-100).join('\n') : st.logs;
       if (atBottom) box.scrollTop = box.scrollHeight;
     }
   } catch (e) {}
@@ -1268,7 +1269,30 @@ function pollStatus() {
 
 loadInitial();
 loadNetProfiles();
-setInterval(pollStatus, 1500);
+let statusTimer = null;
+function startStatusPolling() {
+  if (statusTimer) return;
+  pollStatus();
+  statusTimer = setInterval(pollStatus, 1500);
+}
+function stopStatusPolling() {
+  if (statusTimer) {
+    clearInterval(statusTimer);
+    statusTimer = null;
+  }
+  if (scanTimer) {
+    clearInterval(scanTimer);
+    scanTimer = null;
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopStatusPolling();
+  } else {
+    startStatusPolling();
+  }
+});
+startStatusPolling();
 
 function activateDnsttMode() {
   if (!window.ZirgozarAndroid) return;

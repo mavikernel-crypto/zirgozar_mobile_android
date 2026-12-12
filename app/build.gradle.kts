@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1230
-val vName = (project.findProperty("versionNameOverride") as String?) ?: "12.3.0"
+val vCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull() ?: 1240
+val vName = (project.findProperty("versionNameOverride") as String?) ?: "12.4.0"
 
 android {
     namespace = "ir.zirgozar.aether"
@@ -17,8 +17,15 @@ android {
         versionCode = vCode
         versionName = vName
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
         }
     }
 

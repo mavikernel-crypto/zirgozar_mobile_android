@@ -34,9 +34,9 @@ object AppUpdater {
     fun getCurrentVersionName(context: Context): String {
         return try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-            pi.versionName ?: "12.3.0"
+            pi.versionName ?: "12.4.0"
         } catch (_: Throwable) {
-            "12.3.0"
+            "12.4.0"
         }
     }
 
@@ -59,7 +59,7 @@ object AppUpdater {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs * 3
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.3")
+        conn.setRequestProperty("User-Agent", "Zirgozar-Mobile/12.4")
         if (rangeStart > 0L) {
             conn.setRequestProperty("Range", "bytes=$rangeStart-")
         }
@@ -101,6 +101,29 @@ object AppUpdater {
         } catch (_: Throwable) {}
     }
 
+    fun pickBestApkUrl(assets: org.json.JSONArray?, supportedAbis: Array<String>): String {
+        if (assets == null) return ""
+        val apks = mutableListOf<Pair<String, String>>()
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            val name = a.optString("name", "")
+            val url = a.optString("browser_download_url", "")
+            if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                apks.add(name.lowercase() to url)
+            }
+        }
+        if (apks.isEmpty()) return ""
+        val isArm64 = supportedAbis.any { it.contains("arm64", ignoreCase = true) }
+        val isArm32 = supportedAbis.any { it.contains("armeabi-v7a", ignoreCase = true) }
+        if (isArm64) {
+            apks.firstOrNull { it.first.contains("arm64") }?.let { return it.second }
+        } else if (isArm32) {
+            apks.firstOrNull { it.first.contains("armeabi-v7a") || it.first.contains("armv7") }?.let { return it.second }
+        }
+        apks.firstOrNull { it.first.contains("universal") }?.let { return it.second }
+        return apks.first().second
+    }
+
     fun checkLatestRelease(context: Context): JSONObject {
         val repo = AetherConfig.load(context).githubRepo.trim().ifEmpty { AetherConfig.DEFAULT_GITHUB_REPO }
         val current = getCurrentVersionName(context)
@@ -116,17 +139,7 @@ object AppUpdater {
             val j = JSONObject(body)
             val tag = j.optString("tag_name", "")
             val assets = j.optJSONArray("assets")
-            var apkUrl = ""
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    val name = a.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = a.optString("browser_download_url", "")
-                        break
-                    }
-                }
-            }
+            val apkUrl = pickBestApkUrl(assets, Build.SUPPORTED_ABIS ?: arrayOf("arm64-v8a"))
             val cleanLatest = tag.removePrefix("v")
             val hasUpdate = cleanLatest.isNotBlank() && cleanLatest != current && apkUrl.isNotBlank()
             JSONObject().apply {
