@@ -39,6 +39,7 @@ class ZirgozarVpnService : VpnService() {
     private val lifecycleLock = ReentrantLock()
     private val sessionSeq = AtomicLong(0L)
     @Volatile private var isScreenOn = true
+    @Volatile private var currentActiveSocksPort: Int = XRAY_SOCKS_PORT
     private val standbyLock = Object()
 
     private fun wakeStandbyLoop() {
@@ -326,6 +327,7 @@ class ZirgozarVpnService : VpnService() {
                 // 2. Start Xray Central Routing Engine (or bypass in Zero-Xray Pure Single-Core Mode)
                 val usePureSingleCore = TunnelConfigFactory.canUsePureSingleCore(cfg)
                 val activeSocksPort = if (usePureSingleCore) BACKEND_SOCKS_PORT else XRAY_SOCKS_PORT
+                currentActiveSocksPort = activeSocksPort
                 var xProc: Process? = null
                 if (usePureSingleCore) {
                     VpnStateStore.appendLog("[PureMode] حالت تک‌هسته‌ای خالص فعال است (Xray میانی حذف شد • صرفه‌جویی ~25MB رم).")
@@ -684,11 +686,11 @@ class ZirgozarVpnService : VpnService() {
             lifecycleLock.lock()
             try {
                 val cfg = AetherConfig.load(this)
-                establishTunBridge(cfg, activeSocksPort)
+                establishTunBridge(cfg, currentActiveSocksPort)
                 VpnStateStore.isPaused = false
                 VpnStateStore.statusMessage = "متصل (ادامه فوری)"
                 VpnStateStore.appendLog("[Resume] اتصال در کمتر از ۱ ثانیه برقرار شد!")
-                updateNotification("متصل — زیرگذر موبایل")
+                updateNotification("متصل — Soomali")
                 ZirgozarTileService.requestSync(this)
                 ZirgozarWidgetProvider.updateAllWidgets(this)
             } catch (t: Throwable) {
