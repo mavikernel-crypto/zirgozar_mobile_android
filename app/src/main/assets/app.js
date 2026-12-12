@@ -350,9 +350,6 @@ function getFormPayload() {
     appLang: (window.SoomaliI18n ? window.SoomaliI18n.getLang() : 'fa'),
     ghostDetector: document.getElementById('ghostDetector').checked,
     zeroTraceDisconnect: document.getElementById('zeroTraceDisconnect').checked,
-    dnsttDomain: (document.getElementById('dnsttDomain').value || '').trim(),
-    dnsttPubkey: (document.getElementById('dnsttPubkey').value || '').trim(),
-    dnsttResolver: (document.getElementById('dnsttResolver').value || '1.1.1.1:53').trim(),
     dailyDataCapMb: parseInt(document.getElementById('dailyDataCapMb').value || '0', 10) || 0,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
@@ -391,9 +388,6 @@ function applyConfigToUi(cfg) {
   if (window.SoomaliI18n) window.SoomaliI18n.apply(cfg.appLang === 'en' ? 'en' : 'fa');
   document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
   document.getElementById('zeroTraceDisconnect').checked = !!cfg.zeroTraceDisconnect;
-  document.getElementById('dnsttDomain').value = cfg.dnsttDomain || '';
-  document.getElementById('dnsttPubkey').value = cfg.dnsttPubkey || '';
-  document.getElementById('dnsttResolver').value = cfg.dnsttResolver || '1.1.1.1:53';
   document.getElementById('dailyDataCapMb').value = String(cfg.dailyDataCapMb || 0);
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
@@ -1372,21 +1366,6 @@ document.addEventListener('visibilitychange', () => {
 });
 startStatusPolling();
 
-function activateDnsttMode() {
-  if (!window.ZirgozarAndroid) return;
-  saveForm(false);
-  const dom = (document.getElementById('dnsttDomain').value || '').trim();
-  const pub = (document.getElementById('dnsttPubkey').value || '').trim();
-  if (!dom || !pub) {
-    showToast('لطفاً ابتدا دامنه NS و کلید عمومی (PubKey) سرور DNSTT را وارد کنید.');
-    return;
-  }
-  const raw = ZirgozarAndroid.activateDnsttEngine();
-  if (raw) {
-    applyConfigToUi(JSON.parse(raw));
-    showToast('حالت اضطراری DNSTT فعال شد — در حال برقراری تونل DNS...');
-  }
-}
 
 function toggleAppLang() {
   if (!window.SoomaliI18n) return;

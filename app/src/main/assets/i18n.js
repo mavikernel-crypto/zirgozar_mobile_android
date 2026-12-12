@@ -35,7 +35,6 @@
     '🎛️ تنظیم خودکار Fragment': '🎛️ Adaptive Fragment Tuner',
     '🔒 میانبر Kill-Switch اندروید': '🔒 Android Kill-Switch',
     '📦 QR بسته یکپارچه': '📦 Bundle QR Share',
-    '🆘 فعال‌سازی و اتصال با تونل DNSTT (SlowDNS)': '🆘 Activate DNSTT Emergency Tunnel',
     '⚡ الگوهای آماده مسیریابی با یک کلیک (Routing Presets)': '⚡ One-Click Routing Presets',
     '🎮 گیمینگ': '🎮 Gaming',
     '🏦 بانکی تضمینی': '🏦 Banking Safe',
@@ -55,7 +54,6 @@
     '⚡ حالت تک‌هسته‌ای خالص (Zero-Xray Pure)': '⚡ Pure Single-Core Mode (Zero-Xray)',
     '👻 تشخیص هوشمند اتصال شبح (Ghost Detector)': '👻 Ghost Connection Detector',
     '🧹 پاک‌سازی خودکار کش هنگام قطع (Zero-Trace)': '🧹 Zero-Trace Cache Wipe on Disconnect',
-    '🆘 تنظیمات تونل اضطراری DNS (DNSTT / SlowDNS Fallback)': '🆘 DNSTT / SlowDNS Emergency Tunnel',
     'تایید': 'Confirm',
     'انصراف': 'Cancel',
     'بستن': 'Close',
@@ -67,7 +65,6 @@
     'خالی = انتخاب خودکار درگاه کلودفلر': 'Empty = Auto Cloudflare gateway',
     'دامنه NS (مثلاً t.example.com)': 'NS Domain (e.g. t.example.com)',
     'Resolver (1.1.1.1:53)': 'Resolver (1.1.1.1:53)',
-    'کلید عمومی DNSTT (PubKey Hex)': 'DNSTT Public Key (Hex)',
     'مثلاً: chatgpt.com یا 1.1.1.1': 'e.g. chatgpt.com or 1.1.1.1',
     'رمز عبور...': 'Password...'
   };

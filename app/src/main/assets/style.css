@@ -36,25 +36,27 @@ body.is-connected .ambient-orb { background: radial-gradient(circle, rgba(16, 18
 body.is-connecting .ambient-orb { background: radial-gradient(circle, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.05) 55%, transparent 75%); }
 .app-wrap { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; }
 
-.header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px 14px 2px; }
-.brand { display: flex; align-items: center; gap: 11px; }
+.header { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 14px 2px; }
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .logo-ring {
-  width: 42px; height: 42px; border-radius: 14px; padding: 2px;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; flex-shrink: 0;
+  aspect-ratio: 1 / 1; border-radius: 14px; padding: 2px;
   background: linear-gradient(135deg, rgba(56,189,248,0.6), rgba(99,102,241,0.4));
   box-shadow: 0 6px 20px rgba(56, 189, 248, 0.2);
 }
-.logo-ring img { width: 100%; height: 100%; border-radius: 12px; display: block; }
+.logo-ring img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; display: block; }
 .brand h1 {
   font-size: 17px; margin: 0; font-weight: 800;
   background: linear-gradient(90deg, #ffffff, #bae6fd);
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }
 .brand span { font-size: 10.5px; color: var(--muted); display: block; margin-top: 1px; }
-.header-tools { display: flex; align-items: center; gap: 6px; }
+.header-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
 .icon-pill {
   background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(14px);
-  color: var(--cyan); font-size: 11.5px; font-weight: 700; padding: 6px 10px;
-  border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  color: var(--cyan); font-size: 11px; font-weight: 700; padding: 7px 6px;
+  border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ping-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 body.is-connected .ping-dot { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }

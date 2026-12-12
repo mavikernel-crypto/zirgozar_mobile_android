@@ -633,28 +633,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun activateDnsttEngine(): String {
-            val cur = AetherConfig.load(this@MainActivity)
-            val updated = cur.copy(
-                activeEngine = "dnstt",
-                selectedNodeLabel = "DNSTT (${cur.dnsttDomain.ifBlank { "DNS" }})"
-            )
-            AetherConfig.save(this@MainActivity, updated)
-            runOnUiThread {
-                val action = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
-                    ZirgozarVpnService.ACTION_RECONNECT
-                } else {
-                    ZirgozarVpnService.ACTION_START
-                }
-                ContextCompat.startForegroundService(
-                    this@MainActivity,
-                    Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { this.action = action }
-                )
-            }
-            return updated.toJson()
-        }
-
-        @JavascriptInterface
         fun copyText(text: String) {
             runOnUiThread {
                 try {

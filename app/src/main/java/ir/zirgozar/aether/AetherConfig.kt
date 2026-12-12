@@ -56,9 +56,6 @@ data class AetherConfig(
     val ultraEcoAuto: Boolean = true,
     val ghostDetector: Boolean = true,
     val zeroTraceDisconnect: Boolean = false,
-    val dnsttDomain: String = "",
-    val dnsttPubkey: String = "",
-    val dnsttResolver: String = "1.1.1.1:53",
     val pureSingleCore: Boolean = false,
     val uiMode: String = "pro",
     val appLang: String = "fa"
@@ -115,9 +112,6 @@ data class AetherConfig(
             put("ultraEcoAuto", ultraEcoAuto)
             put("ghostDetector", ghostDetector)
             put("zeroTraceDisconnect", zeroTraceDisconnect)
-            put("dnsttDomain", dnsttDomain)
-            put("dnsttPubkey", dnsttPubkey)
-            put("dnsttResolver", dnsttResolver)
             put("pureSingleCore", pureSingleCore)
             put("uiMode", uiMode)
             put("appLang", appLang)
@@ -319,9 +313,6 @@ data class AetherConfig(
                 ultraEcoAuto = sp.getBoolean("ultraEcoAuto", true),
                 ghostDetector = sp.getBoolean("ghostDetector", true),
                 zeroTraceDisconnect = sp.getBoolean("zeroTraceDisconnect", false),
-                dnsttDomain = sp.getString("dnsttDomain", "") ?: "",
-                dnsttPubkey = sp.getString("dnsttPubkey", "") ?: "",
-                dnsttResolver = sp.getString("dnsttResolver", "1.1.1.1:53") ?: "1.1.1.1:53",
                 pureSingleCore = sp.getBoolean("pureSingleCore", false),
                 uiMode = sp.getString("uiMode", "pro") ?: "pro",
                 appLang = sp.getString("appLang", "fa") ?: "fa"
@@ -380,9 +371,6 @@ data class AetherConfig(
                 .putBoolean("ultraEcoAuto", cfg.ultraEcoAuto)
                 .putBoolean("ghostDetector", cfg.ghostDetector)
                 .putBoolean("zeroTraceDisconnect", cfg.zeroTraceDisconnect)
-                .putString("dnsttDomain", cfg.dnsttDomain)
-                .putString("dnsttPubkey", cfg.dnsttPubkey)
-                .putString("dnsttResolver", cfg.dnsttResolver)
                 .putBoolean("pureSingleCore", cfg.pureSingleCore)
                 .putString("uiMode", cfg.uiMode)
                 .putString("appLang", cfg.appLang)
@@ -442,9 +430,6 @@ data class AetherConfig(
                 ultraEcoAuto = j.optBoolean("ultraEcoAuto", true),
                 ghostDetector = j.optBoolean("ghostDetector", true),
                 zeroTraceDisconnect = j.optBoolean("zeroTraceDisconnect", false),
-                dnsttDomain = j.optString("dnsttDomain", "").trim(),
-                dnsttPubkey = j.optString("dnsttPubkey", "").trim(),
-                dnsttResolver = j.optString("dnsttResolver", "1.1.1.1:53").trim().ifEmpty { "1.1.1.1:53" },
                 pureSingleCore = j.optBoolean("pureSingleCore", false),
                 uiMode = j.optString("uiMode", "pro").let { if (it == "simple") "simple" else "pro" },
                 appLang = j.optString("appLang", "fa").let { if (it == "en") "en" else "fa" }

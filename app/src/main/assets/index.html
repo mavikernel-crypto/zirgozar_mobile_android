@@ -14,10 +14,10 @@
 <div class="app-wrap">
   <div class="header">
     <div class="brand">
-      <div class="logo-ring"><img src="logo.png" alt="Zirgozar"></div>
+      <div class="logo-ring"><img src="logo.png" alt="Soomali"></div>
       <div>
         <h1>Soomali</h1>
-        <span>v12.6 Sovereign • 6-Core Engine</span>
+        <span>v12.6 Sovereign • 5-Core Engine</span>
       </div>
     </div>
     <div class="header-tools">
@@ -478,7 +478,7 @@
         <label class="switch"><input id="ultraEcoAuto" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
       <div class="switch-row">
-        <div class="switch-info"><span>⚡ حالت تک‌هسته‌ای خالص (Zero-Xray Pure)</span><small>حذف Xray میانی در حالت Aether/sing-box/DNSTT برای صرفه‌جویی ۲۵ مگابایت رم (بدون تفکیک ایران)</small></div>
+        <div class="switch-info"><span>⚡ حالت تک‌هسته‌ای خالص (Zero-Xray Pure)</span><small>حذف Xray میانی در حالت Aether/sing-box/Mihomo برای صرفه‌جویی ۲۵ مگابایت رم (بدون تفکیک ایران)</small></div>
         <label class="switch"><input id="pureSingleCore" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
       <div class="switch-row">
@@ -489,15 +489,7 @@
         <div class="switch-info"><span>🧹 پاک‌سازی خودکار کش هنگام قطع (Zero-Trace)</span><small>حذف کش WebView، کوکی‌ها و فایل‌های موقت با قطع VPN</small></div>
         <label class="switch"><input id="zeroTraceDisconnect" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
-      <div style="margin-top:8px;padding:9px 10px;background:rgba(7,11,20,0.55);border:1px solid var(--border);border-radius:12px;">
-        <div style="font-size:11.5px;font-weight:800;color:#fca5a5;margin-bottom:6px;">🆘 تنظیمات تونل اضطراری DNS (DNSTT / SlowDNS Fallback)</div>
-        <div class="grid-2" style="gap:6px;">
-          <input id="dnsttDomain" type="text" class="ltr" placeholder="دامنه NS (مثلاً t.example.com)" onchange="saveForm()">
-          <input id="dnsttResolver" type="text" class="ltr" placeholder="Resolver (1.1.1.1:53)" onchange="saveForm()">
-        </div>
-        <input id="dnsttPubkey" type="text" class="ltr" style="margin-top:6px;" placeholder="کلید عمومی DNSTT (PubKey Hex)" onchange="saveForm()">
-        <button type="button" class="btn" style="width:100%;margin-top:7px;padding:8px;font-size:11.5px;border-color:rgba(244,63,94,0.45);color:#fda4af;background:rgba(244,63,94,0.12);" onclick="activateDnsttMode()">🆘 فعال‌سازی و اتصال با تونل DNSTT (SlowDNS)</button>
-      </div>
+
       <div class="btn-row" style="margin-top:8px;margin-bottom:6px;">
         <button type="button" class="btn" style="font-size:11.5px;border-color:rgba(244,63,94,0.4);color:#fda4af;" onclick="openKillSwitch()">🔒 میانبر Kill-Switch اندروید</button>
         <button type="button" class="btn" style="font-size:11.5px;border-color:rgba(139,92,246,0.45);color:#c4b5fd;" onclick="shareBundleQr()">📦 QR بسته یکپارچه</button>

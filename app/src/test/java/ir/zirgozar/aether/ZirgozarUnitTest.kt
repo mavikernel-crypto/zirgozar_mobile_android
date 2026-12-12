@@ -38,27 +38,21 @@ class ZirgozarUnitTest {
     @Test
     fun testAetherConfigJsonRoundTrip() {
         val original = AetherConfig(
-            activeEngine = "dnstt",
+            activeEngine = "aether",
             sni = "cloudflare.com",
             ultraEcoAuto = true,
             ghostDetector = true,
             zeroTraceDisconnect = true,
-            dailyDataCapMb = 2048,
-            dnsttDomain = "t.example.com",
-            dnsttPubkey = "abcdef1234567890",
-            dnsttResolver = "1.1.1.1:53"
+            dailyDataCapMb = 2048
         )
         val json = original.toJson()
         val parsed = AetherConfig.fromJson(json)
-        assertEquals("dnstt", parsed.activeEngine)
+        assertEquals("aether", parsed.activeEngine)
         assertEquals("cloudflare.com", parsed.sni)
         assertEquals(true, parsed.ultraEcoAuto)
         assertEquals(true, parsed.ghostDetector)
         assertEquals(true, parsed.zeroTraceDisconnect)
         assertEquals(2048, parsed.dailyDataCapMb)
-        assertEquals("t.example.com", parsed.dnsttDomain)
-        assertEquals("abcdef1234567890", parsed.dnsttPubkey)
-        assertEquals("1.1.1.1:53", parsed.dnsttResolver)
     }
 
     @Test
