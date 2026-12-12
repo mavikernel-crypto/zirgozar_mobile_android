@@ -154,22 +154,6 @@ jobs:
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geoip-lite.dat" -o app/src/main/assets/geo/geoip.dat || true
           curl -fL "https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geosite-lite.dat" -o app/src/main/assets/geo/geosite.dat || true
 
-      - name: Setup Go & Build DNSTT Emergency Tunnel (libdnstt.so)
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.22'
-
-      - name: Cross-Compile dnstt-client for Android (arm64-v8a & armeabi-v7a)
-        run: |
-          set -e
-          rm -rf /tmp/dnstt-src
-          git clone --depth 1 https://github.com/Mygod/dnstt.git /tmp/dnstt-src || git clone --depth 1 https://www.bamsoftware.com/git/dnstt.git /tmp/dnstt-src
-          cd /tmp/dnstt-src/dnstt-client
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnstt.so" .
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libdnstt.so" .
-          chmod 755 "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnstt.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libdnstt.so"
-          ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnstt.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/armeabi-v7a/libdnstt.so"
-
       - name: Prepare Release Signing Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -225,7 +209,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Soomali ${{ env.RELEASE_TAG }}"
-          body: "Soomali v12.6 Sovereign (Inspired by Zirgozar) by maviamin — 6 Cores (Aether, Xray, Patterniha, sing-box, Mihomo, DNSTT) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
+          body: "Soomali v12.6 Sovereign (Inspired by Zirgozar) by maviamin — 5 Cores (Aether, Xray, Patterniha, sing-box, Mihomo) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
           files: |
             release-apks/Soomali-arm64-v8a.apk
             release-apks/Soomali-armeabi-v7a.apk
