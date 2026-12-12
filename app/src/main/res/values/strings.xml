@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">زیرگذر موبایل</string>
-    <string name="widget_description">کنترل سریع اتصال و وضعیت زیرگذر موبایل (maviamin)</string>
+    <string name="app_name">Soomali</string>
+    <string name="widget_description">کنترل سریع اتصال و وضعیت Soomali (Inspired by Zirgozar)</string>
     <string name="shortcut_toggle_short">اتصال / قطع سریع</string>
-    <string name="shortcut_toggle_long">تغییر وضعیت فوری تونل زیرگذر</string>
+    <string name="shortcut_toggle_long">تغییر وضعیت فوری تونل Soomali</string>
 </resources>

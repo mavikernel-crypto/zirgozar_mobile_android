@@ -347,6 +347,7 @@ function getFormPayload() {
     ultraEcoAuto: document.getElementById('ultraEcoAuto').checked,
     pureSingleCore: document.getElementById('pureSingleCore').checked,
     uiMode: document.body.classList.contains('simple-mode') ? 'simple' : 'pro',
+    appLang: (window.SoomaliI18n ? window.SoomaliI18n.getLang() : 'fa'),
     ghostDetector: document.getElementById('ghostDetector').checked,
     zeroTraceDisconnect: document.getElementById('zeroTraceDisconnect').checked,
     dnsttDomain: (document.getElementById('dnsttDomain').value || '').trim(),
@@ -387,6 +388,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('ultraEcoAuto').checked = cfg.ultraEcoAuto !== false;
   document.getElementById('pureSingleCore').checked = !!cfg.pureSingleCore;
   applyUiMode(cfg.uiMode === 'simple' ? 'simple' : 'pro');
+  if (window.SoomaliI18n) window.SoomaliI18n.apply(cfg.appLang === 'en' ? 'en' : 'fa');
   document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
   document.getElementById('zeroTraceDisconnect').checked = !!cfg.zeroTraceDisconnect;
   document.getElementById('dnsttDomain').value = cfg.dnsttDomain || '';
@@ -1384,4 +1386,12 @@ function activateDnsttMode() {
     applyConfigToUi(JSON.parse(raw));
     showToast('حالت اضطراری DNSTT فعال شد — در حال برقراری تونل DNS...');
   }
+}
+
+function toggleAppLang() {
+  if (!window.SoomaliI18n) return;
+  const next = window.SoomaliI18n.getLang() === 'en' ? 'fa' : 'en';
+  window.SoomaliI18n.apply(next);
+  saveForm(false);
+  showToast(next === 'en' ? 'Language switched to English 🌐' : 'زبان برنامه به فارسی تغییر یافت 🌐');
 }

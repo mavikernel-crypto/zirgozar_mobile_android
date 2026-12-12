@@ -33,7 +33,7 @@
             android:id="@+id/widget_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="زیرگذر موبایل • maviamin"
+            android:text="Soomali • maviamin"
             android:textColor="#F1F5F9"
             android:textSize="13sp"
             android:textStyle="bold"

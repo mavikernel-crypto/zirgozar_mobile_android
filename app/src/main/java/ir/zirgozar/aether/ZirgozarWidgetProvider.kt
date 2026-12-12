@@ -64,7 +64,7 @@ class ZirgozarWidgetProvider : AppWidgetProvider() {
             val isConnected = VpnStateStore.status == "CONNECTED"
             val isConnecting = VpnStateStore.status == "CONNECTING"
 
-            views.setTextViewText(R.id.widget_title, "زیرگذر موبایل • maviamin")
+            views.setTextViewText(R.id.widget_title, "Soomali • maviamin")
             val subText = if (isConnected && VpnStateStore.exitIpInfo.isNotBlank()) {
                 VpnStateStore.exitIpInfo
             } else {

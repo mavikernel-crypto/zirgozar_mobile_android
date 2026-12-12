@@ -412,7 +412,7 @@ class ZirgozarVpnService : VpnService() {
                 VpnStateStore.status = "CONNECTED"
                 VpnStateStore.statusMessage = "متصل • $engineLabel"
                 VpnStateStore.appendLog("[OK] اتصال کامل برقرار شد! تفکیک ترافیک ایران فعال است.")
-                updateNotification("متصل — زیرگذر ($engineLabel)")
+                updateNotification("متصل — Soomali ($engineLabel)")
                 ZirgozarTileService.requestSync(this)
                 ZirgozarWidgetProvider.updateAllWidgets(this)
 
@@ -611,7 +611,7 @@ class ZirgozarVpnService : VpnService() {
 
     private fun establishTunBridge(cfg: AetherConfig, socksPort: Int = XRAY_SOCKS_PORT) {
         val builder = Builder()
-            .setSession("Zirgozar Mobile")
+            .setSession("Soomali VPN")
             .setMtu(1280)
             .addAddress("198.18.0.1", 24)
             .addRoute("0.0.0.0", 0)
@@ -846,14 +846,14 @@ class ZirgozarVpnService : VpnService() {
 
     private fun buildNotification(text: String): Notification {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "سرویس تونل زیرگذر", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "Soomali Tunnel Service", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
         else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder
-            .setContentTitle("زیرگذر موبایل")
+            .setContentTitle("Soomali")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(openIntent)

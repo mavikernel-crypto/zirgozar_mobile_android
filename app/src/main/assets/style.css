@@ -250,3 +250,5 @@ pre.log-box {
 .toast.show { opacity: 1; }
 
 body.simple-mode .pro-only { display: none !important; }
+
+body.lang-en { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }

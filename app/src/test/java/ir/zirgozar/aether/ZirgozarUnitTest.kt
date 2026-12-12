@@ -117,9 +117,10 @@ class ZirgozarUnitTest {
 
     @Test
     fun testAetherConfigUiModeAndPureModeRoundTrip() {
-        val cfg = AetherConfig(pureSingleCore = true, uiMode = "simple")
+        val cfg = AetherConfig(pureSingleCore = true, uiMode = "simple", appLang = "en")
         val restored = AetherConfig.fromJson(cfg.toJson())
         assertTrue(restored.pureSingleCore)
         assertEquals("simple", restored.uiMode)
+        assertEquals("en", restored.appLang)
     }
 }

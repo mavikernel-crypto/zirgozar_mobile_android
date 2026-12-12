@@ -60,7 +60,8 @@ data class AetherConfig(
     val dnsttPubkey: String = "",
     val dnsttResolver: String = "1.1.1.1:53",
     val pureSingleCore: Boolean = false,
-    val uiMode: String = "pro"
+    val uiMode: String = "pro",
+    val appLang: String = "fa"
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -119,6 +120,7 @@ data class AetherConfig(
             put("dnsttResolver", dnsttResolver)
             put("pureSingleCore", pureSingleCore)
             put("uiMode", uiMode)
+            put("appLang", appLang)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -321,7 +323,8 @@ data class AetherConfig(
                 dnsttPubkey = sp.getString("dnsttPubkey", "") ?: "",
                 dnsttResolver = sp.getString("dnsttResolver", "1.1.1.1:53") ?: "1.1.1.1:53",
                 pureSingleCore = sp.getBoolean("pureSingleCore", false),
-                uiMode = sp.getString("uiMode", "pro") ?: "pro"
+                uiMode = sp.getString("uiMode", "pro") ?: "pro",
+                appLang = sp.getString("appLang", "fa") ?: "fa"
             )
         }
 
@@ -382,6 +385,7 @@ data class AetherConfig(
                 .putString("dnsttResolver", cfg.dnsttResolver)
                 .putBoolean("pureSingleCore", cfg.pureSingleCore)
                 .putString("uiMode", cfg.uiMode)
+                .putString("appLang", cfg.appLang)
                 .apply()
         }
 
@@ -442,7 +446,8 @@ data class AetherConfig(
                 dnsttPubkey = j.optString("dnsttPubkey", "").trim(),
                 dnsttResolver = j.optString("dnsttResolver", "1.1.1.1:53").trim().ifEmpty { "1.1.1.1:53" },
                 pureSingleCore = j.optBoolean("pureSingleCore", false),
-                uiMode = j.optString("uiMode", "pro").let { if (it == "simple") "simple" else "pro" }
+                uiMode = j.optString("uiMode", "pro").let { if (it == "simple") "simple" else "pro" },
+                appLang = j.optString("appLang", "fa").let { if (it == "en") "en" else "fa" }
             )
         }
 

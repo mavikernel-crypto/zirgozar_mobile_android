@@ -1,0 +1,125 @@
+(function () {
+  const EN_MAP = {
+    'اتصال': 'Connect',
+    'قطع اتصال': 'Disconnect',
+    'در حال اتصال...': 'Connecting...',
+    'آماده اتصال به شبکه آزاد': 'Ready to connect',
+    'اشتراک‌ها': 'Subscriptions',
+    'ترافیک و اپ‌ها': 'Traffic & Apps',
+    'هسته‌ها': 'Cores',
+    'پینگ': 'Ping',
+    '📷 QR': '📷 QR',
+    '⚡ حرفه‌ای': '⚡ Pro',
+    '✨ ساده': '✨ Simple',
+    'ذخیره و اتصال': 'Save & Connect',
+    '⚡ ذخیره و اتصال': '⚡ Save & Connect',
+    'اسکن اندپوینت': 'Scan Endpoint',
+    '🔍 اسکن اندپوینت': '🔍 Scan Endpoint',
+    '⏸️ توقف موقت': '⏸️ Pause',
+    '▶️ ادامه اتصال': '▶️ Resume',
+    'تست سرعت': 'Speed Test',
+    '🚀 تست سرعت': '🚀 Speed Test',
+    'تنظیم هوشمند': 'Smart Tune',
+    '🧠 تنظیم هوشمند': '🧠 Smart Tune',
+    'سنجش هوش مصنوعی': 'AI Unlock Check',
+    '🤖 سنجش هوش مصنوعی': '🤖 AI Unlock Check',
+    'پروکسی تلگرام': 'Telegram Proxy',
+    '✈️ پروکسی تلگرام': '✈️ Telegram Proxy',
+    '🔄 تغییر کشور بعدی': '🔄 Next Country',
+    '🎯 یافتن خودکار بهترین کشور AI': '🎯 Auto-Find Best AI Country',
+    '🛡️ تست نشت DNS و IP (Leak Test)': '🛡️ DNS & IP Leak Test',
+    '🎬 تست استریم و مالی': '🎬 Streaming & Finance',
+    '🔐 بررسی SSL و Geo-IP': '🔐 SSL & Geo-IP Guard',
+    '⚡ سوییچ فوری به اندپوینت رزرو (Warm Pool)': '⚡ Instant Warm Endpoint Switch',
+    '🔄 چرخش هوشمند SNI': '🔄 Smart SNI Rotate',
+    '🎛️ تنظیم خودکار Fragment': '🎛️ Adaptive Fragment Tuner',
+    '🔒 میانبر Kill-Switch اندروید': '🔒 Android Kill-Switch',
+    '📦 QR بسته یکپارچه': '📦 Bundle QR Share',
+    '🆘 فعال‌سازی و اتصال با تونل DNSTT (SlowDNS)': '🆘 Activate DNSTT Emergency Tunnel',
+    '⚡ الگوهای آماده مسیریابی با یک کلیک (Routing Presets)': '⚡ One-Click Routing Presets',
+    '🎮 گیمینگ': '🎮 Gaming',
+    '🏦 بانکی تضمینی': '🏦 Banking Safe',
+    '🚫 ضدتبلیغ سخت': '🚫 Strict AdBlock',
+    '🛡️ آپدیت آنلاین لیست ضدتبلیغ و بدافزار (Rule-Set)': '🛡️ Update Online AdBlock & Malware List',
+    '📵 مسدودسازی تله‌متری سیستمی (شیائومی/سامسونگ/هواوی)': '📵 Block System Telemetry (Xiaomi/Samsung/Huawei)',
+    '🔬 آزمایشگاه عیب‌یابی شبکه داخلی (Network Lab)': '🔬 Built-in Network Diagnostics Lab',
+    'اجرای تست': 'Run Test',
+    '📊 آمار مصرف ترافیک (روزانه و ماهانه)': '📊 Traffic Usage Stats (Daily & Monthly)',
+    'ریست آمار': 'Reset',
+    'مصرف امروز': 'Today',
+    'مصرف ۳۰ روز اخیر': 'Last 30 Days',
+    'بررسی نسخه جدید': 'Check Update',
+    'پروتکل تونل': 'Tunnel Protocol',
+    'اندپوینت / درگاه کلودفلر (با اسکن خودکار پر می‌شود)': 'Cloudflare Endpoint / Gateway (Auto-filled by scan)',
+    '🪫 حالت فوق‌کم‌مصرف خودکار (Ultra-Eco)': '🪫 Auto Ultra-Eco Battery Saver',
+    '⚡ حالت تک‌هسته‌ای خالص (Zero-Xray Pure)': '⚡ Pure Single-Core Mode (Zero-Xray)',
+    '👻 تشخیص هوشمند اتصال شبح (Ghost Detector)': '👻 Ghost Connection Detector',
+    '🧹 پاک‌سازی خودکار کش هنگام قطع (Zero-Trace)': '🧹 Zero-Trace Cache Wipe on Disconnect',
+    '🆘 تنظیمات تونل اضطراری DNS (DNSTT / SlowDNS Fallback)': '🆘 DNSTT / SlowDNS Emergency Tunnel',
+    'تایید': 'Confirm',
+    'انصراف': 'Cancel',
+    'بستن': 'Close',
+    'شما (IR)': 'You (IR)',
+    'آزاد': 'Open Web'
+  };
+
+  const PH_MAP = {
+    'خالی = انتخاب خودکار درگاه کلودفلر': 'Empty = Auto Cloudflare gateway',
+    'دامنه NS (مثلاً t.example.com)': 'NS Domain (e.g. t.example.com)',
+    'Resolver (1.1.1.1:53)': 'Resolver (1.1.1.1:53)',
+    'کلید عمومی DNSTT (PubKey Hex)': 'DNSTT Public Key (Hex)',
+    'مثلاً: chatgpt.com یا 1.1.1.1': 'e.g. chatgpt.com or 1.1.1.1',
+    'رمز عبور...': 'Password...'
+  };
+
+  let currentLang = 'fa';
+
+  function translateText(text, lang) {
+    if (!text) return text;
+    const trimmed = text.trim();
+    if (lang === 'en' && EN_MAP[trimmed]) {
+      return text.replace(trimmed, EN_MAP[trimmed]);
+    }
+    return text;
+  }
+
+  function applyDomLanguage(lang) {
+    currentLang = lang === 'en' ? 'en' : 'fa';
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = currentLang === 'en' ? 'ltr' : 'rtl';
+    document.body.classList.toggle('lang-en', currentLang === 'en');
+
+    const langBtn = document.getElementById('langToggleBtn');
+    if (langBtn) langBtn.textContent = currentLang === 'en' ? '🌐 FA' : '🌐 EN';
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE' || parent.id === 'logBox' || parent.id === 'netLabOut') continue;
+      const raw = node.nodeValue;
+      if (!raw || !raw.trim()) continue;
+      if (!parent.dataset.i18nFa && EN_MAP[raw.trim()]) {
+        parent.dataset.i18nFa = raw;
+      }
+      if (parent.dataset.i18nFa) {
+        node.nodeValue = currentLang === 'en' ? translateText(parent.dataset.i18nFa, 'en') : parent.dataset.i18nFa;
+      }
+    }
+
+    document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
+      if (!el.dataset.i18nPh && PH_MAP[el.placeholder]) {
+        el.dataset.i18nPh = el.placeholder;
+      }
+      if (el.dataset.i18nPh) {
+        el.placeholder = currentLang === 'en' ? (PH_MAP[el.dataset.i18nPh] || el.dataset.i18nPh) : el.dataset.i18nPh;
+      }
+    });
+  }
+
+  window.SoomaliI18n = {
+    getLang: () => currentLang,
+    apply: applyDomLanguage,
+    t: (faStr) => (currentLang === 'en' && EN_MAP[faStr]) ? EN_MAP[faStr] : faStr
+  };
+})();
