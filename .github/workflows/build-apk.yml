@@ -185,8 +185,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v12.6.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1260 + BUILD_NUM)) -PversionNameOverride="12.6.${BUILD_NUM}"
+          echo "RELEASE_TAG=v13.0.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1300 + BUILD_NUM)) -PversionNameOverride="13.0.${BUILD_NUM}"
 
       - name: Package ABI-Split & Universal Release APKs
         run: |
@@ -201,7 +201,7 @@ jobs:
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Soomali-v12.6-Sovereign-APKs
+          name: Soomali-v13.0-Apex-APKs
           path: release-apks/*.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
@@ -209,7 +209,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Soomali ${{ env.RELEASE_TAG }}"
-          body: "Soomali v12.6 Sovereign (Inspired by Zirgozar) by maviamin — 5 Cores (Aether, Xray, Patterniha, sing-box, Mihomo) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
+          body: "Soomali v13.0 Apex (Inspired by Zirgozar) by maviamin — 5 Cores (Aether, Xray, Patterniha, sing-box, Mihomo) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
           files: |
             release-apks/Soomali-arm64-v8a.apk
             release-apks/Soomali-armeabi-v7a.apk
