@@ -150,13 +150,13 @@ window.__onAndroidEvent = function(event, data) {
     const b = document.getElementById('emergencyMirrorBtn');
     if (b) { b.disabled = false; b.textContent = '🆘 دریافت سرور اضطراری'; }
     try {
-      const r = JSON.parse(payload || '{}');
+      const r = (typeof payload === 'string') ? JSON.parse(payload || '{}') : (payload || {});
       showToast(r.message || 'به‌روزرسانی آینه‌ها انجام شد.');
       if (r.ok && r.added > 0) loadSubs();
     } catch (e) {}
   } else if (event === 'quality_eval_done') {
     try {
-      const q = JSON.parse(payload || '{}');
+      const q = (typeof payload === 'string') ? JSON.parse(payload || '{}') : (payload || {});
       const qb = document.getElementById('qualityBadge');
       if (qb) {
         const msTxt = q.pingMs > 0 ? ' (' + q.pingMs + ' ms)' : '';

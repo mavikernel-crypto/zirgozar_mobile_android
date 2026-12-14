@@ -835,7 +835,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "vless")
             put("settings", JSONObject().put("vnext", vnext))
-            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech))
+            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech, q["mode"].orEmpty(), q["extra"].orEmpty()))
         }
     }
 
@@ -865,7 +865,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "trojan")
             put("settings", JSONObject().put("servers", servers))
-            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech))
+            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech, q["mode"].orEmpty(), q["extra"].orEmpty()))
         }
     }
 
@@ -932,7 +932,8 @@ object TrafficManager {
     private fun buildStreamSettings(
         network: String, security: String, sni: String, fp: String,
         path: String, hostHeader: String, pbk: String, sid: String,
-        fm: String = "", cs: String = "", ech: String = ""
+        fm: String = "", cs: String = "", ech: String = "",
+        xhttpMode: String = "", xhttpExtra: String = ""
     ): JSONObject {
         return JSONObject().apply {
             put("network", network)
@@ -966,9 +967,9 @@ object TrafficManager {
                 "xhttp", "splithttp" -> put("xhttpSettings", JSONObject().apply {
                     put("path", path)
                     put("host", hostHeader)
-                    val xMode = q["mode"]?.trim().orEmpty()
+                    val xMode = xhttpMode.trim()
                     if (xMode.isNotBlank()) put("mode", xMode)
-                    val xExtra = q["extra"]?.trim().orEmpty()
+                    val xExtra = xhttpExtra.trim()
                     if (xExtra.startsWith("{")) {
                         try { put("extra", JSONObject(xExtra)) } catch (_: Throwable) {}
                     }

@@ -669,7 +669,7 @@ class MainActivity : AppCompatActivity() {
         fun fetchEmergencyMirrors() {
             bgExecutor.execute {
                 val res = EmergencyMirrorManager.refreshEmergencyPool(this@MainActivity)
-                emitJsEvent("emergency_mirrors_done", res)
+                emitJsEvent("emergency_mirrors_done", JSONObject(res))
             }
         }
 
@@ -677,7 +677,7 @@ class MainActivity : AppCompatActivity() {
         fun evaluateRealQuality() {
             bgExecutor.execute {
                 val res = QualityEvaluator.evaluate(ZirgozarVpnService.XRAY_SOCKS_PORT)
-                emitJsEvent("quality_eval_done", res)
+                emitJsEvent("quality_eval_done", JSONObject(res))
             }
         }
 
