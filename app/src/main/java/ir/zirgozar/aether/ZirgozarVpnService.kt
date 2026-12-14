@@ -567,7 +567,6 @@ class ZirgozarVpnService : VpnService() {
             } finally {
                 if (accRx > 0L || accTx > 0L) {
                     try { UsageStatsManager.recordDelta(this, accRx, accTx) } catch (_: Throwable) {}
-                    accRx = 0L; accTx = 0L
                 }
                 if (sessionSeq.get() == mySession) {
                     cleanupResources(keepStatus = triggerFailover)

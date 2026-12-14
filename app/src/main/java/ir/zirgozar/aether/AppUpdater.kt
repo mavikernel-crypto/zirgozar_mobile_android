@@ -160,7 +160,7 @@ object AppUpdater {
         }
     }
 
-    fun launchInstallerIfReady(context: Context): Boolean {
+    fun launchInstallerIfReady(@Suppress("UNUSED_PARAMETER") context: Context): Boolean {
         readyApkPath = ""
         return false
     }

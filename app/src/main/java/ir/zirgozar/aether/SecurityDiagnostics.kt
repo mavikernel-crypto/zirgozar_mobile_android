@@ -80,7 +80,7 @@ object SecurityDiagnostics {
         }
     }
 
-    private fun checkSslCert(host: String, expectedOrg: String): JSONObject {
+    private fun checkSslCert(host: String, @Suppress("UNUSED_PARAMETER") expectedOrg: String): JSONObject {
         return try {
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             val sock = factory.createSocket() as SSLSocket

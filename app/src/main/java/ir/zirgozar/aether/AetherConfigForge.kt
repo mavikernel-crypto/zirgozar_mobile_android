@@ -76,124 +76,158 @@ object AetherConfigForge {
     }
 
     /**
-     * Generates a smart matrix of Aether configs tailored for the current ISP.
+     * Generates a clean, proven matrix of Aether + Psiphon configs tailored for the current ISP.
+     * Never inherits broken ECH or custom TLS ciphers from old user settings.
      */
-    fun buildRecipes(context: Context, base: AetherConfig, isp: IspTuner.IspProfile): List<ForgedRecipe> {
+    fun buildRecipes(
+        context: Context,
+        base: AetherConfig,
+        isp: IspTuner.IspProfile,
+        hasPsiphon: Boolean
+    ): List<ForgedRecipe> {
         val cleanIps = (EndpointScanner.getWarmPool(context) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
             .map { it.trim() }
             .filter { it.contains(":") && !it.startsWith("162.159.192.") }
             .distinct()
             .take(4)
 
-        val recipes = mutableListOf<ForgedRecipe>()
-        val snis = listOf("cloudflareaccess.com", "engage.cloudflareclient.com", "consumer-masque.cloudflareclient.com")
+        val primaryIp = cleanIps.firstOrNull() ?: "162.159.198.231:443"
+        val cleanBase = base.copy(
+            activeEngine = "aether",
+            ech = false,
+            fingerprint = "chrome",
+            noize = "firewall",
+            psiphon = "off",
+            psiphonMode = "auto",
+            region = "",
+            tor = "off",
+            innerPeer = ""
+        )
 
-        // 1. MASQUE H2 (TCP/443) + Fragment + Firewall Noize on top Clean IPs
-        cleanIps.forEachIndexed { idx, ep ->
-            val sni = snis[idx % snis.size]
-            val fp = if (idx % 2 == 0) "chrome" else "firefox"
-            val cfg = base.copy(
-                activeEngine = "aether",
+        val recipes = mutableListOf<ForgedRecipe>()
+
+        // 1. Proven MASQUE H2 (TCP/443, No-Fragment, standard cloudflareaccess.com SNI) on top 3 Clean IPs
+        cleanIps.take(3).forEachIndexed { idx, ep ->
+            val cfg = cleanBase.copy(
                 protocol = "masque",
                 transport = "h2",
                 peer = ep,
-                innerPeer = "",
-                sni = sni,
-                noize = "firewall",
-                fragment = true,
-                fingerprint = fp,
-                psiphon = "off",
-                tor = "off",
+                sni = "cloudflareaccess.com",
+                fragment = false,
                 layer1AetherTcpCleanIp = true,
                 selectedNodeLabel = "Aether H2 ($ep)"
             )
             recipes.add(
                 ForgedRecipe(
-                    id = "forge_h2_$idx",
-                    title = "MASQUE H2 (TCP/443) #${idx + 1}",
-                    subtitle = "$ep • SNI: $sni",
-                    waitSec = 7,
+                    id = "forge_h2_clean_$idx",
+                    title = "Aether MASQUE H2 #${idx + 1}",
+                    subtitle = "$ep • TCP/443 • استاندارد",
+                    waitSec = 12,
                     config = cfg
                 )
             )
         }
 
-        // 2. MASQUE H3 (QUIC/UDP 443) — Ultra-fast when UDP is open on Wi-Fi / Irancell
-        val h3Ep = cleanIps.firstOrNull() ?: "162.159.198.231:443"
+        // 2. MASQUE H2 + Fragment (for strict SNI-filtering mobile ISPs like MCI/Irancell)
         recipes.add(
             ForgedRecipe(
-                id = "forge_h3_0",
-                title = "MASQUE H3 (QUIC سریع)",
-                subtitle = "$h3Ep • UDP/443 • ${isp.displayName}",
-                waitSec = 7,
-                config = base.copy(
-                    activeEngine = "aether",
+                id = "forge_h2_frag",
+                title = "Aether MASQUE H2 (ضد DPI)",
+                subtitle = "$primaryIp • Fragment فعال",
+                waitSec = 12,
+                config = cleanBase.copy(
                     protocol = "masque",
-                    transport = "h3",
-                    peer = h3Ep,
-                    innerPeer = "",
+                    transport = "h2",
+                    peer = primaryIp,
                     sni = "cloudflareaccess.com",
-                    noize = "firewall",
-                    fragment = false,
-                    fingerprint = "chrome",
-                    psiphon = "off",
-                    tor = "off",
-                    layer1AetherTcpCleanIp = false,
-                    selectedNodeLabel = "Aether H3 QUIC ($h3Ep)"
+                    fragment = true,
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "Aether H2 Fragment ($primaryIp)"
                 )
             )
         )
 
-        // 3. MASQUE H2 Live Edge Auto-Scan (discovers a brand new IP on the current ISP)
+        // 3. MASQUE H3 (QUIC/UDP 443) — Ultra-fast when UDP is open
+        recipes.add(
+            ForgedRecipe(
+                id = "forge_h3_0",
+                title = "Aether MASQUE H3 (QUIC سریع)",
+                subtitle = "$primaryIp • UDP/443 • ${isp.displayName}",
+                waitSec = 11,
+                config = cleanBase.copy(
+                    protocol = "masque",
+                    transport = "h3",
+                    peer = primaryIp,
+                    sni = "cloudflareaccess.com",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "Aether H3 QUIC ($primaryIp)"
+                )
+            )
+        )
+
+        // 4. Aether H2 + Psiphon Chain (Tunnels Psiphon inside MASQUE H2 -> clean non-CF IP for AI/Banking!)
+        if (hasPsiphon) {
+            recipes.add(
+                ForgedRecipe(
+                    id = "forge_aether_psiphon_chain",
+                    title = "Aether + سایفون (زنجیره‌ای هوشمند)",
+                    subtitle = "$primaryIp → Psiphon (Auto) • IP تمیز غیرابر",
+                    waitSec = 26,
+                    config = cleanBase.copy(
+                        protocol = "masque",
+                        transport = "h2",
+                        peer = primaryIp,
+                        sni = "cloudflareaccess.com",
+                        fragment = false,
+                        psiphon = "chain",
+                        psiphonMode = "auto",
+                        region = "",
+                        layer1AetherTcpCleanIp = true,
+                        selectedNodeLabel = "Aether + Psiphon Chain ($primaryIp)"
+                    )
+                )
+            )
+
+            // 5. Psiphon Standalone (Auto/CDN mode, any region)
+            recipes.add(
+                ForgedRecipe(
+                    id = "forge_psiphon_only",
+                    title = "سایفون مستقل (Auto)",
+                    subtitle = "Psiphon Only • بدون نیاز به کلودفلر",
+                    waitSec = 28,
+                    config = cleanBase.copy(
+                        protocol = "masque",
+                        transport = "h2",
+                        peer = "",
+                        psiphon = "only",
+                        psiphonMode = "auto",
+                        region = "",
+                        layer1AetherTcpCleanIp = false,
+                        selectedNodeLabel = "Psiphon Standalone (Auto)"
+                    )
+                )
+            )
+        }
+
+        // 6. MASQUE H2 Live Edge Auto-Scan (discovers a brand new IP on the current ISP)
         recipes.add(
             ForgedRecipe(
                 id = "forge_h2_autoscan",
-                title = "MASQUE H2 (شکار IP تازه روی ${isp.displayName})",
+                title = "Aether H2 (شکار IP تازه روی ${isp.displayName})",
                 subtitle = "اسکن زنده اندپوینت اختصاصی همین اینترنت",
-                waitSec = 14,
-                config = base.copy(
-                    activeEngine = "aether",
+                waitSec = 18,
+                config = cleanBase.copy(
                     protocol = "masque",
                     transport = "h2",
                     scan = "fast",
                     peer = "",
-                    innerPeer = "",
                     sni = "cloudflareaccess.com",
-                    noize = "firewall",
-                    fragment = true,
-                    fingerprint = "chrome",
-                    psiphon = "off",
-                    tor = "off",
+                    fragment = false,
                     layer1AetherTcpCleanIp = true,
                     selectedNodeLabel = "Aether H2 Auto-Edge"
                 ),
                 autoScan = true
-            )
-        )
-
-        // 4. WireGuard-over-MASQUE (Gool H2) for aggressive DPI bypass
-        val goolEp = cleanIps.firstOrNull() ?: "162.159.198.231:443"
-        recipes.add(
-            ForgedRecipe(
-                id = "forge_gool_h2",
-                title = "Gool (WG روی MASQUE H2)",
-                subtitle = "$goolEp • تونل دولایه ضد DPI",
-                waitSec = 9,
-                config = base.copy(
-                    activeEngine = "aether",
-                    protocol = "wg-over-masque",
-                    transport = "h2",
-                    peer = goolEp,
-                    innerPeer = "",
-                    sni = "engage.cloudflareclient.com",
-                    noize = "firewall",
-                    fragment = true,
-                    fingerprint = "firefox",
-                    psiphon = "off",
-                    tor = "off",
-                    layer1AetherTcpCleanIp = true,
-                    selectedNodeLabel = "Aether Gool H2 ($goolEp)"
-                )
             )
         )
 
@@ -211,12 +245,30 @@ object AetherConfigForge {
         Thread {
             try {
                 forgedMap.clear()
+
+                // Wait up to 4 seconds for any active VPN/TUN interface to tear down cleanly
+                var waitedMs = 0
+                while (running.get() && (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") && waitedMs < 4000) {
+                    try { Thread.sleep(250L) } catch (_: InterruptedException) { break }
+                    waitedMs += 250
+                }
+                if (waitedMs > 0 && running.get()) {
+                    try { Thread.sleep(600L) } catch (_: InterruptedException) {}
+                }
+                if (!running.get()) return@Thread
+
                 val aetherBin = CoreManager.resolveBinary(appCtx, "aether")
                     ?: throw IllegalStateException("هسته Aether در این بیلد یافت نشد.")
+                val psiphonBin = File(appCtx.applicationInfo.nativeLibraryDir, "libpsiphon.so").takeIf { it.exists() }
+                val lyrebirdBin = File(appCtx.applicationInfo.nativeLibraryDir, "liblyrebird.so").takeIf { it.exists() }
+                val aetherEnv = mutableMapOf<String, String>()
+                if (psiphonBin != null) aetherEnv["AETHER_PSIPHON_BIN"] = psiphonBin.absolutePath
+                if (lyrebirdBin != null) aetherEnv["AETHER_TOR_PT"] = lyrebirdBin.absolutePath
+
                 val stateDir = File(appCtx.filesDir, "aether_state").apply { mkdirs() }
                 val baseCfg = AetherConfig.load(appCtx)
                 val isp = IspTuner.detectAndRecommend(appCtx)
-                val recipes = buildRecipes(appCtx, baseCfg, isp)
+                val recipes = buildRecipes(appCtx, baseCfg, isp, hasPsiphon = (psiphonBin != null))
                 val total = recipes.size
                 val foundList = mutableListOf<ForgedResult>()
 
@@ -236,7 +288,7 @@ object AetherConfigForge {
                     return arr
                 }
 
-                VpnStateStore.appendLog("[Aether-Forge] شروع ساخت و تست $total کانفیگ اتر برای اینترنت ${isp.displayName}...")
+                VpnStateStore.appendLog("[Aether-Forge] شروع ساخت و تست $total کانفیگ اتر و سایفون برای اینترنت ${isp.displayName}...")
 
                 for ((idx, recipe) in recipes.withIndex()) {
                     if (!running.get()) break
@@ -252,22 +304,25 @@ object AetherConfigForge {
 
                     killActiveProcess()
                     var discoveredEdge = recipe.config.peer
+                    var lastErrLine = ""
                     val cmd = recipe.config.buildAetherCommand(
                         aetherBin = aetherBin,
                         stateDir = stateDir,
                         socksPort = FORGE_PORT,
-                        forceScanOnly = recipe.autoScan
+                        forceScanOnly = recipe.autoScan,
+                        psiphonBin = psiphonBin,
+                        lyrebirdBin = lyrebirdBin
                     )
 
                     val proc = try {
-                        EndpointScanner.startBinaryWithFallback(appCtx, "aether", cmd, stateDir)
+                        EndpointScanner.startBinaryWithFallback(appCtx, "aether", cmd, stateDir, extraEnv = aetherEnv)
                     } catch (t: Throwable) {
                         VpnStateStore.appendLog("[Aether-Forge] خطا در اجرای ${recipe.title}: ${t.message}")
                         continue
                     }
                     activeProcess = proc
 
-                    // Drain stdout asynchronously & capture dynamically scanned edge IP
+                    // Drain stdout asynchronously, capture dynamic edge IP & real error lines
                     val logDrain = Thread {
                         try {
                             BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
@@ -278,6 +333,9 @@ object AetherConfigForge {
                                     if (m1.find()) discoveredEdge = m1.group(1) ?: discoveredEdge
                                     val m2 = P_EDGE.matcher(l)
                                     if (m2.find()) discoveredEdge = m2.group(1) ?: discoveredEdge
+                                    if (l.contains("ERROR", ignoreCase = true) || l.contains("WARN", ignoreCase = true) || l.contains("status: 400")) {
+                                        lastErrLine = l.takeLast(140)
+                                    }
                                 }
                             }
                         } catch (_: Throwable) {}
@@ -288,7 +346,7 @@ object AetherConfigForge {
                         if (!running.get() || !proc.isAlive) break
                         try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
                         if (isLocalPortOpen(FORGE_PORT)) {
-                            val ms = EndpointScanner.probeSocksLatencyMs(FORGE_PORT, 4000)
+                            val ms = EndpointScanner.probeSocksLatencyMs(FORGE_PORT, 4500)
                             if (ms > 0) {
                                 latencyMs = ms
                                 break
@@ -308,7 +366,7 @@ object AetherConfigForge {
                         }
                         val finalCfg = recipe.config.copy(
                             peer = finalPeer,
-                            selectedNodeLabel = "${recipe.title} ($finalPeer)"
+                            selectedNodeLabel = if (finalPeer.isNotBlank()) "${recipe.title} ($finalPeer)" else recipe.title
                         )
                         val shareLink = finalCfg.toShareLink()
                         val sub = if (recipe.autoScan && finalPeer.isNotBlank()) {
@@ -327,7 +385,7 @@ object AetherConfigForge {
                         )
                         forgedMap[res.id] = res
                         foundList.add(res)
-                        VpnStateStore.appendLog("[Aether-Forge] ✅ کانفیگ سالم ساخته شد: ${res.title} ($finalPeer) — ${latencyMs}ms")
+                        VpnStateStore.appendLog("[Aether-Forge] ✅ کانفیگ سالم ساخته شد: ${res.title} (${finalPeer.ifBlank { "Auto" }}) — ${latencyMs}ms")
 
                         onProgress(
                             JSONObject()
@@ -338,7 +396,8 @@ object AetherConfigForge {
                                 .put("message", "✅ کانفیگ سالم پیدا شد (${foundList.size} مورد) — ادامه جستجو برای بهترین‌ها...")
                         )
                     } else {
-                        VpnStateStore.appendLog("[Aether-Forge] ❌ ${recipe.title} روی ${isp.displayName} پاسخ نداد.")
+                        val reason = if (lastErrLine.isNotBlank()) " ($lastErrLine)" else ""
+                        VpnStateStore.appendLog("[Aether-Forge] ❌ ${recipe.title} روی ${isp.displayName} پاسخ نداد$reason")
                     }
                 }
 
@@ -350,7 +409,7 @@ object AetherConfigForge {
                                 .put("ok", true)
                                 .put("isp", isp.displayName)
                                 .put("results", arr)
-                                .put("message", "✅ ${arr.length()} کانفیگ سالم اتر برای ${isp.displayName} ساخته شد (مرتب‌شده از سریع‌ترین):")
+                                .put("message", "✅ ${arr.length()} کانفیگ سالم اتر/سایفون برای ${isp.displayName} ساخته شد (مرتب‌شده از سریع‌ترین):")
                         )
                     } else {
                         onDone(
@@ -358,7 +417,7 @@ object AetherConfigForge {
                                 .put("ok", false)
                                 .put("isp", isp.displayName)
                                 .put("results", arr)
-                                .put("message", "در این لحظه هیچ کانفیگ اتر روی ${isp.displayName} پاسخ نداد. از «شکارچی خودکار» یا لایه ۴ (Tor) استفاده کنید.")
+                                .put("message", "در این لحظه هیچ کانفیگ اتر/سایفون روی ${isp.displayName} پاسخ نداد. کنسول زنده را بررسی کنید یا از لایه ۴ (Tor) استفاده کنید.")
                         )
                     }
                 }

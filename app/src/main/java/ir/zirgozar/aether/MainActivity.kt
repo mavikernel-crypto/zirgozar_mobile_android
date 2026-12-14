@@ -194,7 +194,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             low.startsWith("zirgozar-bundle://") -> {
-                val (ok, msg) = BackupManager.importBundleLink(this, trimmed)
+                val (_, msg) = BackupManager.importBundleLink(this, trimmed)
                 emitJsEvent("config_updated", JSONObject().put("message", msg))
             }
             low.startsWith("aether://") -> {
@@ -852,15 +852,15 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
 
-                    // 3) Layer 1: All 5 Clean Cloudflare IPs on Aether TCP/443 (MASQUE H2)
+                    // 3) Layer 1: Clean Cloudflare IPs on Aether TCP/443 (MASQUE H2, clean baseline)
                     if (cfg.layer1AetherTcpCleanIp) {
                         cleanIps.forEachIndexed { idx, ep ->
                             plan.add(
                                 RescueCandidate(
                                     id = "layer1_ip_$idx",
-                                    title = "لایه ۱: Aether TCP/443 (IP ${idx + 1}/5)",
+                                    title = "لایه ۱: Aether TCP/443 (IP ${idx + 1}/${cleanIps.size})",
                                     detail = ep,
-                                    maxWaitSec = 9,
+                                    maxWaitSec = 11,
                                     apply = {
                                         val cur = AetherConfig.load(this@MainActivity)
                                         AetherConfig.save(
@@ -870,6 +870,10 @@ class MainActivity : AppCompatActivity() {
                                                 protocol = "masque",
                                                 transport = "h2",
                                                 peer = ep,
+                                                sni = "cloudflareaccess.com",
+                                                fragment = false,
+                                                ech = false,
+                                                fingerprint = "chrome",
                                                 psiphon = "off",
                                                 tor = "off",
                                                 selectedNodeLabel = "Aether TCP/443 ($ep)"
@@ -881,12 +885,44 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // 4) Fast Fallback: Psiphon (auto mode, any region, 30s timeout)
+                    // 4a) Chained Psiphon over Aether H2 (very high success rate when H2 works!)
+                    val bestPsiEdge = cleanIps.firstOrNull() ?: "162.159.198.231:443"
+                    plan.add(
+                        RescueCandidate(
+                            id = "psiphon_chain",
+                            title = "مسیر زنجیره‌ای Aether + Psiphon",
+                            detail = "$bestPsiEdge → Psiphon (Auto)",
+                            maxWaitSec = 28,
+                            apply = {
+                                val cur = AetherConfig.load(this@MainActivity)
+                                AetherConfig.save(
+                                    this@MainActivity,
+                                    cur.copy(
+                                        activeEngine = "aether",
+                                        protocol = "masque",
+                                        transport = "h2",
+                                        peer = bestPsiEdge,
+                                        sni = "cloudflareaccess.com",
+                                        fragment = false,
+                                        ech = false,
+                                        fingerprint = "chrome",
+                                        psiphon = "chain",
+                                        psiphonMode = "auto",
+                                        region = "",
+                                        tor = "off",
+                                        selectedNodeLabel = "Aether + Psiphon Chain (Auto-Rescue)"
+                                    )
+                                )
+                            }
+                        )
+                    )
+
+                    // 4b) Standalone Psiphon (auto mode, any region, 30s timeout)
                     plan.add(
                         RescueCandidate(
                             id = "psiphon_only",
-                            title = "مسیر سریع Psiphon",
-                            detail = "Aether + Psiphon (Auto / مستقل)",
+                            title = "مسیر مستقل Psiphon",
+                            detail = "Psiphon Only (Auto / بدون کلودفلر)",
                             maxWaitSec = 30,
                             apply = {
                                 val cur = AetherConfig.load(this@MainActivity)
@@ -898,7 +934,8 @@ class MainActivity : AppCompatActivity() {
                                         psiphonMode = "auto",
                                         region = "",
                                         tor = "off",
-                                        selectedNodeLabel = "Aether + Psiphon (Auto-Rescue)"
+                                        ech = false,
+                                        selectedNodeLabel = "Psiphon Standalone (Auto-Rescue)"
                                     )
                                 )
                             }
@@ -1207,6 +1244,25 @@ class MainActivity : AppCompatActivity() {
                             layer1AetherTcpCleanIp = true
                         )
                         val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, aCfg, "${cand.title} (${cand.detail})")
+                        JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
+                    }
+                    optionId == "psiphon_chain" -> {
+                        val bestEp = EndpointScanner.getWarmPool(this@MainActivity).firstOrNull() ?: "162.159.198.231:443"
+                        val pcCfg = cur.copy(
+                            activeEngine = "aether",
+                            protocol = "masque",
+                            transport = "h2",
+                            peer = bestEp,
+                            sni = "cloudflareaccess.com",
+                            fragment = false,
+                            ech = false,
+                            fingerprint = "chrome",
+                            psiphon = "chain",
+                            psiphonMode = "auto",
+                            region = "",
+                            tor = "off"
+                        )
+                        val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, pcCfg, "Aether + Psiphon Chain ($bestEp)")
                         JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
                     }
                     optionId == "psiphon_only" -> {
