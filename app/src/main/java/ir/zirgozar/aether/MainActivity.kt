@@ -881,13 +881,13 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // 4) Fast Fallback: Psiphon
+                    // 4) Fast Fallback: Psiphon (auto mode, any region, 30s timeout)
                     plan.add(
                         RescueCandidate(
                             id = "psiphon_only",
                             title = "مسیر سریع Psiphon",
-                            detail = "Aether + Psiphon (مستقل)",
-                            maxWaitSec = 16,
+                            detail = "Aether + Psiphon (Auto / مستقل)",
+                            maxWaitSec = 30,
                             apply = {
                                 val cur = AetherConfig.load(this@MainActivity)
                                 AetherConfig.save(
@@ -895,6 +895,8 @@ class MainActivity : AppCompatActivity() {
                                     cur.copy(
                                         activeEngine = "aether",
                                         psiphon = "only",
+                                        psiphonMode = "auto",
+                                        region = "",
                                         tor = "off",
                                         selectedNodeLabel = "Aether + Psiphon (Auto-Rescue)"
                                     )
@@ -1096,6 +1098,131 @@ class MainActivity : AppCompatActivity() {
                     .toString()
             } catch (t: Throwable) {
                 JSONObject().put("ok", false).put("message", "خطا در اتصال: ${t.message ?: "نامشخص"}").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun getWarmPoolList(): String {
+            return EndpointScanner.getWarmPoolJson(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun selectWarmEndpoint(ep: String): String {
+            val norm = EndpointScanner.normalizeEndpointInput(ep)
+                ?: return JSONObject().put("ok", false).put("message", "فرمت IP معتبر نیست (مثال: 162.159.198.231:443)").toString()
+            EndpointScanner.recordWarmEndpoint(this@MainActivity, norm)
+            val cur = AetherConfig.load(this@MainActivity)
+            val updated = cur.copy(activeEngine = "aether", peer = norm, selectedNodeLabel = "Aether ($norm)")
+            AetherConfig.save(this@MainActivity, updated)
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_RECONNECT
+                        }
+                    )
+                }
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("peer", norm)
+                .put("config", updated.toJson())
+                .put("pool", org.json.JSONArray(EndpointScanner.getWarmPoolJson(this@MainActivity)))
+                .put("message", "اندپوینت انتخاب شد: $norm")
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun addWarmEndpointManual(ep: String): String {
+            val norm = EndpointScanner.normalizeEndpointInput(ep)
+                ?: return JSONObject().put("ok", false).put("message", "فرمت IP معتبر نیست (مثال: 162.159.198.231:443)").toString()
+            EndpointScanner.recordWarmEndpoint(this@MainActivity, norm)
+            return JSONObject()
+                .put("ok", true)
+                .put("endpoint", norm)
+                .put("pool", org.json.JSONArray(EndpointScanner.getWarmPoolJson(this@MainActivity)))
+                .put("message", "✅ اندپوینت $norm به لیست Warm Pool اضافه شد.")
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun removeWarmEndpoint(ep: String): String {
+            EndpointScanner.removeWarmEndpoint(this@MainActivity, ep)
+            return JSONObject()
+                .put("ok", true)
+                .put("pool", org.json.JSONArray(EndpointScanner.getWarmPoolJson(this@MainActivity)))
+                .put("message", "اندپوینت از لیست حذف شد.")
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun saveForgedAetherToSubs(forgeId: String): String {
+            val res = AetherConfigForge.getForgedResult(forgeId)
+                ?: return JSONObject().put("ok", false).put("message", "این کانفیگ در حافظه موقت نیست؛ دوباره کانفیگ‌ساز را اجرا کنید.").toString()
+            return try {
+                val label = if (res.endpoint.isNotBlank()) "${res.title} (${res.endpoint})" else res.title
+                val node = SubscriptionManager.saveAetherConfigAsNode(
+                    this@MainActivity,
+                    res.config,
+                    customTitle = label,
+                    pingMs = res.pingMs
+                )
+                VpnStateStore.appendLog("[Aether-Forge] ✅ در لیست اشتراک‌ها ذخیره شد: ${node.name}")
+                JSONObject()
+                    .put("ok", true)
+                    .put("nodeId", node.id)
+                    .put("name", node.name)
+                    .put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}")
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("message", "خطا در ذخیره اشتراک: ${t.message ?: "نامشخص"}").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun saveAutoRescueToSubs(optionId: String): String {
+            val cand = autoRescueOptions[optionId]
+                ?: return JSONObject().put("ok", false).put("message", "این روش دیگر در لیست موجود نیست؛ دوباره تست بگیرید.").toString()
+            if (optionId.startsWith("sub_")) {
+                return JSONObject().put("ok", true).put("message", "این سرور از قبل در لیست اشتراک‌ها موجود است ✅").toString()
+            }
+            return try {
+                val cur = AetherConfig.load(this@MainActivity)
+                when {
+                    optionId == "layer2_worker" && cur.workerXhttpLink.isNotBlank() -> {
+                        val cleanEp = EndpointScanner.getWarmPool(this@MainActivity).firstOrNull() ?: "162.159.198.231:443"
+                        val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(cur.workerXhttpLink, cleanEp)
+                        SubscriptionManager.importRawLinks(this@MainActivity, injected)
+                        JSONObject().put("ok", true).put("message", "✅ نود Worker XHTTP به لیست اشتراک‌ها اضافه شد.").toString()
+                    }
+                    optionId.startsWith("layer1_ip_") -> {
+                        val aCfg = cur.copy(
+                            activeEngine = "aether",
+                            protocol = "masque",
+                            transport = "h2",
+                            peer = cand.detail,
+                            psiphon = "off",
+                            tor = "off",
+                            layer1AetherTcpCleanIp = true
+                        )
+                        val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, aCfg, "${cand.title} (${cand.detail})")
+                        JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
+                    }
+                    optionId == "psiphon_only" -> {
+                        val pCfg = cur.copy(activeEngine = "aether", psiphon = "only", psiphonMode = "auto", region = "", tor = "off")
+                        val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, pCfg, "Aether + Psiphon (Auto)")
+                        JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
+                    }
+                    optionId == "layer4_tor" -> {
+                        val tCfg = cur.copy(activeEngine = "aether", psiphon = "off", tor = "only")
+                        val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, tCfg, "Tor Survival (Aether)")
+                        JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
+                    }
+                    else -> JSONObject().put("ok", false).put("message", "امکان ذخیره این روش وجود ندارد.").toString()
+                }
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("message", "خطا در ذخیره: ${t.message ?: "نامشخص"}").toString()
             }
         }
 

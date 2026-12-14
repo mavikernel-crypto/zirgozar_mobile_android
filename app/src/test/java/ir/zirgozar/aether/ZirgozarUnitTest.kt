@@ -169,4 +169,18 @@ class ZirgozarUnitTest {
         assertFalse(restored.layer3AltCdnMirror)
         assertTrue(restored.layer4TorPtSurvival)
     }
+
+    @Test
+    fun testWarmPoolNormalizationAndSafety() {
+        assertEquals("162.159.198.231:443", EndpointScanner.normalizeEndpointInput("162.159.198.231"))
+        assertEquals("162.159.198.175:443", EndpointScanner.normalizeEndpointInput(" 162.159.198.175:443 "))
+        assertNull(EndpointScanner.normalizeEndpointInput("127.0.0.1:443"))
+        assertNull(EndpointScanner.normalizeEndpointInput("not an ip"))
+    }
+
+    @Test
+    fun testOfflineCleanIpsExcludeWireGuardOnlyRange() {
+        assertTrue(SurvivalLayersManager.OFFLINE_CLEAN_IPS.size >= 5)
+        assertTrue(SurvivalLayersManager.OFFLINE_CLEAN_IPS.none { it.startsWith("162.159.192.") })
+    }
 }

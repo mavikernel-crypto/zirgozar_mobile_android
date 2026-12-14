@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Soomali — v13.7 Aether Forge</title>
+<title>Soomali — v13.8 WarmPool + Subs</title>
 <script src="qr.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,7 +17,7 @@
       <div class="logo-ring"><img src="logo.png" alt="Soomali"></div>
       <div>
         <h1>Soomali</h1>
-        <span>v13.7 Aether Forge • 4-Layer Free Net</span>
+        <span>v13.8 WarmPool + Subs • 4-Layer Free Net</span>
       </div>
     </div>
     <div class="header-tools">
@@ -185,6 +185,17 @@
           <label>اندپوینت / درگاه کلودفلر (با اسکن خودکار پر می‌شود)</label>
           <input id="peer" type="text" class="ltr" placeholder="خالی = انتخاب خودکار درگاه کلودفلر" onchange="saveForm()">
           <button type="button" class="btn" style="width:100%;margin-top:6px;padding:7px;font-size:11.5px;border-color:rgba(56,189,248,0.35);color:#7dd3fc;" onclick="switchWarmEndpoint()">⚡ سوییچ فوری به اندپوینت رزرو (Warm Pool)</button>
+          <div id="warmPoolCard" style="margin-top:8px;padding:8px 9px;border-radius:12px;background:rgba(7,11,20,0.58);border:1px solid rgba(56,189,248,0.24);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:11px;font-weight:800;color:#7dd3fc;">📋 لیست ثابت IPهای تمیز (Warm Pool)</span>
+              <span id="warmPoolCount" style="font-size:10px;color:var(--muted);">0 مورد</span>
+            </div>
+            <div id="warmPoolList" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px;"></div>
+            <div style="display:flex;gap:5px;">
+              <input id="warmPoolAddInput" type="text" class="ltr" style="flex:1;font-size:11px;padding:6px 8px;" placeholder="افزودن دستی IP تمیز (مثال: 162.159.198.231:443)">
+              <button type="button" class="btn" style="flex:0 0 auto;padding:6px 10px;font-size:11px;border-color:rgba(16,185,129,0.45);color:#6ee7b7;" onclick="addManualWarmIp()">➕ افزودن</button>
+            </div>
+          </div>
           <div class="btn-row" style="margin-top:6px;">
             <button type="button" class="btn" style="padding:7px;font-size:11px;border-color:rgba(16,185,129,0.35);color:#6ee7b7;" onclick="rotateSmartSni()">🔄 چرخش هوشمند SNI</button>
             <button id="fragTunerBtn" type="button" class="btn" style="padding:7px;font-size:11px;border-color:rgba(245,158,11,0.35);color:#fcd34d;" onclick="runFragTuner()">🎛️ تنظیم خودکار Fragment</button>
@@ -850,7 +861,7 @@
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — Soomali v13.7 Aether Forge • الهام گرفته از پروژه زیرگذر</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — Soomali v13.8 WarmPool + Subs • الهام گرفته از پروژه زیرگذر</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب

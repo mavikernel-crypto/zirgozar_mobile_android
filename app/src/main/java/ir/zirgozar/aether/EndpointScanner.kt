@@ -294,16 +294,36 @@ object EndpointScanner {
         val sp = context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
         val raw = sp.getString("pool", "") ?: ""
         val list = raw.split(",").map { it.trim() }.filter { it.contains(":") && !it.startsWith("162.159.192.") }
-        return if (list.isEmpty()) DEFAULT_WARM_ENDPOINTS else list.take(5)
+        return if (list.isEmpty()) DEFAULT_WARM_ENDPOINTS else list.distinct().take(8)
+    }
+
+    fun getWarmPoolJson(context: Context): String {
+        val arr = org.json.JSONArray()
+        getWarmPool(context).forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    fun normalizeEndpointInput(raw: String): String? {
+        val t = raw.trim()
+        if (t.isBlank() || t.startsWith("127.")) return null
+        val candidate = if (t.contains(":")) t else "$t:443"
+        return if (isValidEndpoint(candidate)) candidate else null
     }
 
     fun recordWarmEndpoint(context: Context, endpoint: String) {
-        val ep = endpoint.trim()
-        if (!ep.contains(":") || ep.startsWith("127.")) return
+        val ep = normalizeEndpointInput(endpoint) ?: return
         val cur = getWarmPool(context).filter { it != ep }
-        val updated = (listOf(ep) + cur).take(5)
+        val updated = (listOf(ep) + cur).take(8)
         context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
             .edit().putString("pool", updated.joinToString(",")).apply()
+    }
+
+    fun removeWarmEndpoint(context: Context, endpoint: String): List<String> {
+        val ep = endpoint.trim()
+        val updated = getWarmPool(context).filter { it != ep }
+        context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("pool", updated.joinToString(",")).apply()
+        return getWarmPool(context)
     }
 
     fun rotateWarmEndpoint(context: Context, currentPeer: String): String {

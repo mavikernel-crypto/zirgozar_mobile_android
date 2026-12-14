@@ -66,6 +66,8 @@
     '📡 QR هات‌اسپات': '📡 Hotspot QR',
     '🆘 شکارچی خودکار اینترنت آزاد (Auto-Rescue)': '🆘 Auto-Rescue Free Internet Hunter',
     '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)': '⚡ Smart Aether Config Forge (Best for This ISP)',
+    '📋 لیست ثابت IPهای تمیز (Warm Pool)': '📋 Persistent Clean IPs (Warm Pool)',
+    '➕ افزودن': '➕ Add',
     '🛡️ معماری ۴لایه اینترنت رایگان (شرایط اختلال شدید)': '🛡️ 4-Layer Free Internet Survival Architecture',
     '1️⃣ لایه ۱: Aether TCP/443 + ۵ IP تمیز آفلاین': '1️⃣ Layer 1: Aether TCP/443 + 5 Offline Clean IPs',
     '2️⃣ لایه ۲: نود رایگان شخصی Cloudflare Workers (XHTTP)': '2️⃣ Layer 2: Personal Cloudflare Worker (XHTTP)',

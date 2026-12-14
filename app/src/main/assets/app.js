@@ -208,6 +208,7 @@ window.__onAndroidEvent = function(event, data) {
     }
     if (data && Array.isArray(data.results)) {
       renderAetherForgeResults(data.results);
+      renderWarmPoolList();
     }
   } else if (event === 'aether_forge_done') {
     window._aetherForgeActive = false;
@@ -221,6 +222,7 @@ window.__onAndroidEvent = function(event, data) {
     }
     if (data && Array.isArray(data.results)) {
       renderAetherForgeResults(data.results);
+      renderWarmPoolList();
     }
     showToast((data && data.message) ? data.message : 'کانفیگ‌ساز اتر پایان یافت.');
   } else if (event === 'emergency_mirrors_done') {
@@ -516,6 +518,7 @@ function applyConfigToUi(cfg) {
   document.getElementById('ech').checked = !!cfg.ech;
   document.getElementById('quickReconnect').checked = cfg.quickReconnect !== false;
   document.getElementById('peer').value = cfg.peer || '';
+  renderWarmPoolList(cfg.peer || '');
   document.getElementById('allowLan').checked = !!cfg.allowLan;
   document.getElementById('lanUser').value = cfg.lanUser || '';
   document.getElementById('lanPass').value = cfg.lanPass || '';
@@ -1613,22 +1616,35 @@ function renderAutoRescueResults(items) {
   box.style.display = 'flex';
   const nodes = items.map(it => {
     const pingTxt = it.pingMs > 0 ? (it.pingMs + ' ms') : 'فعال';
-    const row = mkEl('button', {
+    const connBtn = mkEl('button', {
       type: 'button',
       cls: 'btn',
-      css: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.12);text-align:right;'
+      css: 'padding:5px 9px;font-size:11px;font-weight:800;color:#fff;border-color:rgba(16,185,129,0.65);background:rgba(16,185,129,0.35);',
+      text: '⚡ اتصال'
+    });
+    connBtn.onclick = () => selectAutoRescueOption(it.id);
+
+    const subBtn = mkEl('button', {
+      type: 'button',
+      cls: 'btn',
+      css: 'padding:5px 8px;font-size:10.5px;font-weight:700;color:#7dd3fc;border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.14);',
+      text: '➕ اشتراک'
+    });
+    subBtn.onclick = () => saveRescueToSubs(it.id, subBtn);
+
+    return mkEl('div', {
+      css: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.12);text-align:right;'
     },
       mkEl('div', { css: 'min-width:0;flex:1;' },
         mkEl('div', { css: 'font-size:12px;font-weight:800;color:#6ee7b7;', text: '✅ ' + (it.title || '') }),
         mkEl('div', { css: 'font-size:10px;color:#cbd5e1;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', text: it.detail || '' })
       ),
-      mkEl('div', { css: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' },
+      mkEl('div', { css: 'display:flex;align-items:center;gap:5px;flex-shrink:0;' },
         mkEl('span', { css: 'font-size:10.5px;font-weight:700;color:#fcd34d;direction:ltr;', text: pingTxt }),
-        mkEl('span', { css: 'font-size:11px;font-weight:800;color:#fff;background:rgba(16,185,129,0.35);padding:3px 8px;border-radius:8px;', text: '⚡ اتصال' })
+        subBtn,
+        connBtn
       )
     );
-    row.onclick = () => selectAutoRescueOption(it.id);
-    return row;
   });
   box.replaceChildren(...nodes);
 }
@@ -1709,6 +1725,14 @@ function renderAetherForgeResults(items) {
       }
     };
 
+    const saveSubBtn = mkEl('button', {
+      type: 'button',
+      cls: 'btn',
+      css: 'padding:5px 8px;font-size:10.5px;font-weight:700;color:#7dd3fc;border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.14);',
+      text: '➕ اشتراک'
+    });
+    saveSubBtn.onclick = () => saveForgedToSubs(it.id, saveSubBtn);
+
     return mkEl('div', {
       css: 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;border:1px solid rgba(56,189,248,0.4);background:rgba(15,23,42,0.72);text-align:right;'
     },
@@ -1719,8 +1743,9 @@ function renderAetherForgeResults(items) {
         ),
         mkEl('div', { css: 'font-size:10px;color:#cbd5e1;margin-top:3px;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', text: it.subtitle || '' })
       ),
-      mkEl('div', { css: 'display:flex;align-items:center;gap:5px;flex-shrink:0;' },
+      mkEl('div', { css: 'display:flex;align-items:center;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;' },
         mkEl('span', { css: 'font-size:10.5px;font-weight:700;color:#fcd34d;direction:ltr;', text: pingTxt }),
+        saveSubBtn,
         copyBtn,
         connectBtn
       )
@@ -1770,4 +1795,117 @@ function toggleAetherForge() {
     stEl.textContent = '⏳ در حال شناسایی اپراتور و ساخت بهترین کانفیگ‌های اتر...';
   }
   ZirgozarAndroid.startAetherForge();
+}
+
+function renderWarmPoolList(activePeerOverride) {
+  if (!window.ZirgozarAndroid) return;
+  const listEl = document.getElementById('warmPoolList');
+  const cntEl = document.getElementById('warmPoolCount');
+  if (!listEl) return;
+  try {
+    const raw = ZirgozarAndroid.getWarmPoolList();
+    const pool = JSON.parse(raw || '[]');
+    const peerInp = document.getElementById('peer');
+    const activePeer = (activePeerOverride !== undefined ? activePeerOverride : (peerInp ? peerInp.value : '')).trim();
+    if (cntEl) cntEl.textContent = pool.length + ' مورد';
+    if (!pool.length) {
+      listEl.replaceChildren(mkEl('span', { css: 'font-size:10.5px;color:var(--muted);', text: 'لیست خالی است.' }));
+      return;
+    }
+    const chips = pool.map(ep => {
+      const isAct = activePeer && activePeer === ep;
+      const pickBtn = mkEl('button', {
+        type: 'button',
+        css: 'border:none;background:transparent;color:' + (isAct ? '#6ee7b7' : '#e2e8f0') + ';font-size:10.5px;font-weight:' + (isAct ? '800' : '600') + ';direction:ltr;cursor:pointer;padding:0;',
+        text: (isAct ? '● ' : '') + ep
+      });
+      pickBtn.onclick = () => pickWarmEndpoint(ep);
+
+      const delBtn = mkEl('button', {
+        type: 'button',
+        css: 'border:none;background:transparent;color:#fda4af;font-size:12px;font-weight:800;cursor:pointer;padding:0 2px;line-height:1;',
+        title: 'حذف از لیست',
+        text: '×'
+      });
+      delBtn.onclick = () => deleteWarmEndpoint(ep);
+
+      return mkEl('div', {
+        css: 'display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9px;border:1px solid ' + (isAct ? 'rgba(16,185,129,0.65)' : 'rgba(148,163,184,0.28)') + ';background:' + (isAct ? 'rgba(16,185,129,0.16)' : 'rgba(15,23,42,0.72)') + ';'
+      }, pickBtn, delBtn);
+    });
+    listEl.replaceChildren(...chips);
+  } catch (e) {}
+}
+
+function pickWarmEndpoint(ep) {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.selectWarmEndpoint(ep);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (r.config) applyConfigToUi(JSON.parse(r.config));
+      renderWarmPoolList(r.peer || ep);
+      showToast(r.message || ('اندپوینت انتخاب شد: ' + ep));
+    } catch (e) {}
+  }
+}
+
+function addManualWarmIp() {
+  if (!window.ZirgozarAndroid) return;
+  const inp = document.getElementById('warmPoolAddInput');
+  const val = inp ? inp.value.trim() : '';
+  if (!val) { showToast('لطفاً یک IP تمیز وارد کنید (مثال: 162.159.198.231:443)'); return; }
+  const raw = ZirgozarAndroid.addWarmEndpointManual(val);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (r.ok && inp) inp.value = '';
+      renderWarmPoolList();
+      showToast(r.message || 'به لیست اضافه شد');
+    } catch (e) {}
+  }
+}
+
+function deleteWarmEndpoint(ep) {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.removeWarmEndpoint(ep);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      renderWarmPoolList();
+      showToast(r.message || 'حذف شد');
+    } catch (e) {}
+  }
+}
+
+function saveForgedToSubs(forgeId, btnEl) {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.saveForgedAetherToSubs(forgeId);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (r.ok && btnEl) {
+        btnEl.textContent = '✅ در اشتراک';
+        btnEl.disabled = true;
+      }
+      if (typeof loadSubs === 'function') loadSubs();
+      showToast(r.message || 'به لیست اشتراک‌ها اضافه شد');
+    } catch (e) {}
+  }
+}
+
+function saveRescueToSubs(optionId, btnEl) {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.saveAutoRescueToSubs(optionId);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (r.ok && btnEl) {
+        btnEl.textContent = '✅ در اشتراک';
+        btnEl.disabled = true;
+      }
+      if (typeof loadSubs === 'function') loadSubs();
+      showToast(r.message || 'به لیست اشتراک‌ها اضافه شد');
+    } catch (e) {}
+  }
 }

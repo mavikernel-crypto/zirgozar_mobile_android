@@ -224,6 +224,48 @@ object SubscriptionManager {
         return node
     }
 
+    fun saveAetherConfigAsNode(context: Context, cfg: AetherConfig, customTitle: String = "", pingMs: Int = 0): ProxyNode {
+        ensureBuiltinAetherNodes(context)
+        val link = cfg.toShareLink()
+        val hasPsi = cfg.psiphon.isNotBlank() && cfg.psiphon != "off"
+        val hasTor = cfg.tor.isNotBlank() && cfg.tor != "off"
+        val label = customTitle.trim().ifBlank {
+            when {
+                hasTor -> "Aether + Tor • ${cfg.peer.ifBlank { "Auto" }}"
+                hasPsi -> "Aether + سایفون (${cfg.region.ifBlank { "Auto" }})"
+                else -> "Aether (${cfg.protocol.uppercase()}/${cfg.transport.uppercase()}) • ${cfg.peer.ifBlank { "Auto" }}"
+            }
+        }
+        val flag = when {
+            hasTor -> "🧅"
+            hasPsi -> detectFlag(cfg.region)
+            else -> "🛡️"
+        }
+        val host = cfg.peer.substringBeforeLast(":").ifBlank { "162.159.198.231" }
+        val port = cfg.peer.substringAfterLast(":").toIntOrNull() ?: 443
+        val protoTag = when {
+            hasTor -> "AETHER+TOR"
+            hasPsi -> "AETHER+PSI"
+            else -> "AETHER"
+        }
+        val node = ProxyNode(
+            id = "aether_" + UUID.randomUUID().toString().take(8),
+            subId = AETHER_BUILTIN_SUB_ID,
+            name = label,
+            flag = flag,
+            proto = protoTag,
+            host = host,
+            port = port,
+            link = link,
+            pingMs = pingMs
+        )
+        val nodes = loadNodes(context)
+        nodes.removeAll { it.link == link }
+        nodes.add(0, node)
+        saveNodes(context, nodes)
+        return node
+    }
+
     fun loadActiveNodes(context: Context): MutableList<ProxyNode> {
         ensureBuiltinAetherNodes(context)
         val disabledSubIds = loadSources(context).filter { !it.enabled }.map { it.id }.toSet()
