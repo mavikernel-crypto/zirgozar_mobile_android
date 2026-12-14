@@ -169,18 +169,122 @@ object EndpointScanner {
         } catch (_: Throwable) { false }
     }
 
-    fun verifySocksConnectivity(port: Int): Boolean {
+    /**
+     * Performs a raw SOCKS5 handshake using ATYP=0x03 (Remote DNS) so Android never
+     * leaks or fails on local ISP DNS. Returns latency in ms (>0) or -1 on failure.
+     */
+    fun probeSocksHttp(
+        socksPort: Int,
+        targetHost: String,
+        targetPort: Int,
+        httpPath: String,
+        useTls: Boolean = false,
+        timeoutMs: Int = 4500
+    ): Int {
+        var rawSock: java.net.Socket? = null
+        var ioSock: java.net.Socket? = null
         return try {
-            val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
-            val conn = (URL("https://www.gstatic.com/generate_204").openConnection(proxy) as HttpURLConnection).apply {
-                connectTimeout = 4500
-                readTimeout = 4500
-                requestMethod = "GET"
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val sock = java.net.Socket()
+            rawSock = sock
+            sock.soTimeout = timeoutMs
+            sock.connect(InetSocketAddress("127.0.0.1", socksPort), timeoutMs)
+            val out = sock.getOutputStream()
+            val inp = sock.getInputStream()
+
+            // 1. SOCKS5 Greeting: VER=5, NMETHODS=1, METHOD=0 (No Auth)
+            out.write(byteArrayOf(0x05, 0x01, 0x00))
+            out.flush()
+            val greet = ByteArray(2)
+            if (readExact(inp, greet) < 2 || greet[0] != 0x05.toByte() || greet[1] != 0x00.toByte()) {
+                return -1
             }
-            val code = conn.responseCode
-            conn.disconnect()
-            code == 204 || code == 200
-        } catch (_: Throwable) { false }
+
+            // 2. SOCKS5 CONNECT with Remote DNS (ATYP=0x03)
+            val hostBytes = targetHost.toByteArray(Charsets.UTF_8)
+            val req = ByteArray(7 + hostBytes.size)
+            req[0] = 0x05 // VER
+            req[1] = 0x01 // CMD = CONNECT
+            req[2] = 0x00 // RSV
+            req[3] = 0x03 // ATYP = DOMAINNAME (Remote DNS inside tunnel!)
+            req[4] = hostBytes.size.toByte()
+            System.arraycopy(hostBytes, 0, req, 5, hostBytes.size)
+            req[5 + hostBytes.size] = ((targetPort shr 8) and 0xFF).toByte()
+            req[6 + hostBytes.size] = (targetPort and 0xFF).toByte()
+            out.write(req)
+            out.flush()
+
+            // 3. Read SOCKS5 Reply header (VER, REP, RSV, ATYP)
+            val repHdr = ByteArray(4)
+            if (readExact(inp, repHdr) < 4 || repHdr[0] != 0x05.toByte() || repHdr[1] != 0x00.toByte()) {
+                return -1
+            }
+            val atyp = repHdr[3].toInt() and 0xFF
+            val skipLen = when (atyp) {
+                0x01 -> 4 + 2 // IPv4 + port
+                0x04 -> 16 + 2 // IPv6 + port
+                0x03 -> {
+                    val dLen = inp.read()
+                    if (dLen < 0) return -1
+                    dLen + 2
+                }
+                else -> return -1
+            }
+            if (readExact(inp, ByteArray(skipLen)) < skipLen) return -1
+
+            // 4. Optional TLS wrap over established SOCKS5 tunnel
+            val activeSock: java.net.Socket = if (useTls) {
+                val sslFactory = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+                val sslSock = sslFactory.createSocket(sock, targetHost, targetPort, true) as javax.net.ssl.SSLSocket
+                sslSock.soTimeout = timeoutMs
+                sslSock.startHandshake()
+                sslSock
+            } else {
+                sock
+            }
+            ioSock = activeSock
+
+            // 5. Send lightweight HTTP HEAD request
+            val httpReq = "HEAD $httpPath HTTP/1.1\r\nHost: $targetHost\r\nUser-Agent: Soomali/13.6\r\nConnection: close\r\n\r\n"
+            activeSock.getOutputStream().write(httpReq.toByteArray(Charsets.US_ASCII))
+            activeSock.getOutputStream().flush()
+
+            val respBuf = ByteArray(64)
+            val n = activeSock.getInputStream().read(respBuf)
+            if (n <= 0) return -1
+            val statusLine = String(respBuf, 0, n, Charsets.US_ASCII)
+            if (statusLine.startsWith("HTTP/1.") || statusLine.startsWith("HTTP/2")) {
+                val ms = (android.os.SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
+                ms
+            } else {
+                -1
+            }
+        } catch (_: Throwable) {
+            -1
+        } finally {
+            try { ioSock?.close() } catch (_: Throwable) {}
+            try { rawSock?.close() } catch (_: Throwable) {}
+        }
+    }
+
+    private fun readExact(inp: java.io.InputStream, buf: ByteArray): Int {
+        var offset = 0
+        while (offset < buf.size) {
+            val r = inp.read(buf, offset, buf.size - offset)
+            if (r <= 0) return offset
+            offset += r
+        }
+        return offset
+    }
+
+    fun probeSocksLatencyMs(port: Int, timeoutMs: Int = 4500): Int {
+        val ms1 = probeSocksHttp(port, "cp.cloudflare.com", 80, "/generate_204", useTls = false, timeoutMs = timeoutMs)
+        if (ms1 > 0) return ms1
+        return probeSocksHttp(port, "www.gstatic.com", 80, "/generate_204", useTls = false, timeoutMs = timeoutMs)
+    }
+
+    fun verifySocksConnectivity(port: Int): Boolean {
+        return probeSocksLatencyMs(port) > 0
     }
 
     private const val WARM_PREFS = "zirgozar_warm_pool_v12"
@@ -189,7 +293,7 @@ object EndpointScanner {
     fun getWarmPool(context: Context): List<String> {
         val sp = context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
         val raw = sp.getString("pool", "") ?: ""
-        val list = raw.split(",").map { it.trim() }.filter { it.contains(":") }
+        val list = raw.split(",").map { it.trim() }.filter { it.contains(":") && !it.startsWith("162.159.192.") }
         return if (list.isEmpty()) DEFAULT_WARM_ENDPOINTS else list.take(5)
     }
 

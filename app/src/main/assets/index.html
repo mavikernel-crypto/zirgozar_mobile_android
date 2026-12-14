@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Soomali — v13.5 RootFix</title>
+<title>Soomali — v13.6 Rescue Picker</title>
 <script src="qr.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,7 +17,7 @@
       <div class="logo-ring"><img src="logo.png" alt="Soomali"></div>
       <div>
         <h1>Soomali</h1>
-        <span>v13.5 RootFix • 4-Layer Free Net</span>
+        <span>v13.6 Rescue Picker • 4-Layer Free Net</span>
       </div>
     </div>
     <div class="header-tools">
@@ -50,6 +50,7 @@
       <div id="qualityBadge" class="quality-badge" onclick="runRealQualityCheck()" title="سنجش کیفیت واقعی (AI و یوتیوب)">✨ سنجش کیفیت واقعی</div>
       <button type="button" id="autoRescueBtn" class="btn" style="width:100%;margin-top:8px;padding:9px 12px;font-size:12.5px;font-weight:800;border-color:rgba(244,63,94,0.55);background:linear-gradient(135deg,rgba(244,63,94,0.18),rgba(168,85,247,0.18));color:#fecdd3;" onclick="toggleAutoRescue()">🆘 شکارچی خودکار اینترنت آزاد (Auto-Rescue)</button>
       <div id="autoRescueStatus" style="display:none;margin-top:6px;font-size:11px;color:#fcd34d;line-height:1.6;"></div>
+      <div id="autoRescueResults" style="display:none;margin-top:8px;flex-direction:column;gap:6px;"></div>
       <div id="waterfallBanner" class="simple-only" style="margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#bae6fd;line-height:1.6;">
         ✨ <b>اتصال یک‌کلیک جادویی (Smart Waterfall):</b> پین‌شده ← سریع‌ترین اشتراک ← Aether ← Psiphon/Tor
         <button type="button" class="btn btn-primary" style="width:100%;margin-top:6px;padding:7px;font-size:12px;" onclick="triggerSmartWaterfall()">🪄 اتصال هوشمند خودکار</button>
@@ -846,7 +847,7 @@
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — Soomali v13.5 RootFix • الهام گرفته از پروژه زیرگذر</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — Soomali v13.6 Rescue Picker • الهام گرفته از پروژه زیرگذر</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب

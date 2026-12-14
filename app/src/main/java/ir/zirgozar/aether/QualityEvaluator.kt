@@ -1,18 +1,13 @@
 package ir.zirgozar.aether
 
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.net.URL
 
 object QualityEvaluator {
 
     fun evaluate(socksPort: Int): String {
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
-        val ytMs = probeUrl(proxy, "https://www.youtube.com/generate_204")
-        val aiMs = probeUrl(proxy, "https://api.openai.com/v1/models")
-        val bestMs = listOf(ytMs, aiMs).filter { it > 0 }.minOrNull() ?: -1L
+        val ytMs = EndpointScanner.probeSocksHttp(socksPort, "www.youtube.com", 443, "/generate_204", useTls = true, timeoutMs = 5500)
+        val aiMs = EndpointScanner.probeSocksHttp(socksPort, "api.openai.com", 443, "/v1/models", useTls = true, timeoutMs = 5500)
+        val bestMs = listOf(ytMs, aiMs).filter { it > 0 }.minOrNull() ?: -1
         val ytOk = ytMs > 0
         val aiOk = aiMs > 0
 
@@ -30,28 +25,12 @@ object QualityEvaluator {
         }
 
         return JSONObject()
-            .put("tier", tier)
-            .put("label", label)
+            .put("ok", bestMs > 0)
             .put("pingMs", bestMs)
-            .put("ytOk", ytOk)
+            .put("youtubeOk", ytOk)
             .put("aiOk", aiOk)
+            .put("label", label)
+            .put("tier", tier)
             .toString()
-    }
-
-    private fun probeUrl(proxy: Proxy, targetUrl: String): Long {
-        return try {
-            val t0 = System.currentTimeMillis()
-            val conn = (URL(targetUrl).openConnection(proxy) as HttpURLConnection).apply {
-                connectTimeout = 5000
-                readTimeout = 5000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Soomali/13.1")
-            }
-            val code = conn.responseCode
-            conn.disconnect()
-            if (code in 200..499) (System.currentTimeMillis() - t0).coerceAtLeast(1L) else -1L
-        } catch (_: Throwable) {
-            -1L
-        }
     }
 }

@@ -177,7 +177,10 @@ window.__onAndroidEvent = function(event, data) {
     if (stEl) {
       stEl.style.display = 'block';
       stEl.style.color = '#fcd34d';
-      stEl.textContent = (data && data.message) ? data.message : '⏳ در حال جستجوی مسیر باز...';
+      stEl.textContent = (data && data.message) ? data.message : '⏳ در حال تست روش‌ها...';
+    }
+    if (data && Array.isArray(data.working)) {
+      renderAutoRescueResults(data.working);
     }
   } else if (event === 'auto_rescue_done') {
     window._autoRescueActive = false;
@@ -187,12 +190,15 @@ window.__onAndroidEvent = function(event, data) {
     if (stEl) {
       stEl.style.display = 'block';
       stEl.style.color = (data && data.ok) ? '#6ee7b7' : '#fda4af';
-      stEl.textContent = (data && data.message) ? data.message : 'جستجو پایان یافت.';
+      stEl.textContent = (data && data.message) ? data.message : 'تست پایان یافت.';
+    }
+    if (data && Array.isArray(data.working)) {
+      renderAutoRescueResults(data.working);
     }
     if (data && data.config) {
       try { applyConfigToUi(JSON.parse(data.config)); } catch (e) {}
     }
-    showToast((data && data.message) ? data.message : 'جستجوی خودکار پایان یافت.');
+    showToast((data && data.message) ? data.message : 'تست خودکار پایان یافت.');
   } else if (event === 'emergency_mirrors_done') {
     const b = document.getElementById('emergencyMirrorBtn');
     if (b) { b.disabled = false; b.textContent = '🆘 دریافت سرور اضطراری'; }
@@ -1572,10 +1578,63 @@ function connectLayer4Tor() {
   }
 }
 
+function renderAutoRescueResults(items) {
+  const box = document.getElementById('autoRescueResults');
+  if (!box) return;
+  if (!items || !items.length) {
+    box.style.display = 'none';
+    box.replaceChildren();
+    return;
+  }
+  box.style.display = 'flex';
+  const nodes = items.map(it => {
+    const pingTxt = it.pingMs > 0 ? (it.pingMs + ' ms') : 'فعال';
+    const row = mkEl('button', {
+      type: 'button',
+      cls: 'btn',
+      css: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.12);text-align:right;'
+    },
+      mkEl('div', { css: 'min-width:0;flex:1;' },
+        mkEl('div', { css: 'font-size:12px;font-weight:800;color:#6ee7b7;', text: '✅ ' + (it.title || '') }),
+        mkEl('div', { css: 'font-size:10px;color:#cbd5e1;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', text: it.detail || '' })
+      ),
+      mkEl('div', { css: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' },
+        mkEl('span', { css: 'font-size:10.5px;font-weight:700;color:#fcd34d;direction:ltr;', text: pingTxt }),
+        mkEl('span', { css: 'font-size:11px;font-weight:800;color:#fff;background:rgba(16,185,129,0.35);padding:3px 8px;border-radius:8px;', text: '⚡ اتصال' })
+      )
+    );
+    row.onclick = () => selectAutoRescueOption(it.id);
+    return row;
+  });
+  box.replaceChildren(...nodes);
+}
+
+function selectAutoRescueOption(optId) {
+  if (!window.ZirgozarAndroid) return;
+  window._autoRescueActive = false;
+  const btn = document.getElementById('autoRescueBtn');
+  if (btn) btn.textContent = '🆘 شکارچی خودکار اینترنت آزاد (Auto-Rescue)';
+  const raw = ZirgozarAndroid.connectAutoRescueOption(optId);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (r.config) applyConfigToUi(JSON.parse(r.config));
+      const stEl = document.getElementById('autoRescueStatus');
+      if (stEl) {
+        stEl.style.display = 'block';
+        stEl.style.color = r.ok ? '#6ee7b7' : '#fda4af';
+        stEl.textContent = r.message || '';
+      }
+      showToast(r.message || 'در حال اتصال...');
+    } catch (e) {}
+  }
+}
+
 function toggleAutoRescue() {
   if (!window.ZirgozarAndroid) return;
   const btn = document.getElementById('autoRescueBtn');
   const stEl = document.getElementById('autoRescueStatus');
+  const resBox = document.getElementById('autoRescueResults');
   if (window._autoRescueActive) {
     window._autoRescueActive = false;
     ZirgozarAndroid.stopAutoRescue();
@@ -1583,11 +1642,12 @@ function toggleAutoRescue() {
     return;
   }
   window._autoRescueActive = true;
-  if (btn) btn.textContent = '⏹️ توقف جستجوی خودکار...';
+  if (btn) btn.textContent = '⏹️ توقف تست خودکار...';
+  if (resBox) { resBox.style.display = 'none'; resBox.replaceChildren(); }
   if (stEl) {
     stEl.style.display = 'block';
     stEl.style.color = '#fcd34d';
-    stEl.textContent = '⏳ در حال شروع تست خودکار تمام روش‌ها...';
+    stEl.textContent = '⏳ در حال تست تمام روش‌ها (با پروب واقعی Remote-DNS)...';
   }
   ZirgozarAndroid.startAutoRescue();
 }

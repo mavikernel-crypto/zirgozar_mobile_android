@@ -44,6 +44,14 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingEncryptedBackupJson: String = ""
     private val autoFindAiRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private val autoRescueRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private data class RescueCandidate(
+        val id: String,
+        val title: String,
+        val detail: String,
+        val maxWaitSec: Int,
+        val apply: () -> Unit
+    )
+    private val autoRescueOptions = java.util.concurrent.ConcurrentHashMap<String, RescueCandidate>()
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -750,29 +758,47 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun connectAutoRescueOption(optionId: String): String {
+            val cand = autoRescueOptions[optionId]
+                ?: return JSONObject().put("ok", false).put("message", "این روش دیگر در لیست موجود نیست؛ دوباره تست بگیرید.").toString()
+            autoRescueRunning.set(false)
+            return try {
+                cand.apply()
+                VpnStateStore.appendLog("[Auto-Rescue] انتخاب کاربر: اتصال به ${cand.title} (${cand.detail})...")
+                runOnUiThread {
+                    val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                        ZirgozarVpnService.ACTION_RECONNECT
+                    } else {
+                        ZirgozarVpnService.ACTION_START
+                    }
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = act }
+                    )
+                }
+                JSONObject()
+                    .put("ok", true)
+                    .put("title", cand.title)
+                    .put("detail", cand.detail)
+                    .put("config", AetherConfig.load(this@MainActivity).toJson())
+                    .put("message", "✅ در حال اتصال به ${cand.title} (${cand.detail})...")
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("message", "خطا در اتصال: ${t.message ?: "نامشخص"}").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun startAutoRescue() {
             if (!autoRescueRunning.compareAndSet(false, true)) {
                 return
             }
             bgExecutor.execute {
                 try {
+                    autoRescueOptions.clear()
                     val cfg = AetherConfig.load(this@MainActivity)
                     val activeNodes = SubscriptionManager.loadActiveNodes(this@MainActivity)
-
-                    // Build dynamic rescue plan:
-                    // 1) Up to 3 top subscription nodes (pinned first, then lowest positive ping)
-                    // 2) Layer 2: Personal Cloudflare Worker XHTTP (if enabled & link set)
-                    // 3) Layer 1: All 5 Clean Cloudflare IPs on Aether MASQUE H2 (TCP/443)
-                    // 4) Fast Fallback: Psiphon (Aether + Psiphon auto)
-                    // 5) Last-Resort Layer 4: Tor WebTunnel / Snowflake (liblyrebird.so, 55s timeout)
-                    data class RescueStep(
-                        val title: String,
-                        val detail: String,
-                        val maxWaitSec: Int,
-                        val apply: () -> Unit
-                    )
-
-                    val plan = mutableListOf<RescueStep>()
+                    val plan = mutableListOf<RescueCandidate>()
 
                     // 1) Top 3 subscription servers
                     val rankedNodes = activeNodes.sortedWith(
@@ -783,30 +809,33 @@ class MainActivity : AppCompatActivity() {
                     rankedNodes.forEachIndexed { idx, node ->
                         val tag = if (node.pinned) "پین‌شده" else "سرور برتر ${idx + 1}"
                         plan.add(
-                            RescueStep(
+                            RescueCandidate(
+                                id = "sub_$idx",
                                 title = "اشتراک ($tag)",
                                 detail = node.name,
-                                maxWaitSec = 11,
+                                maxWaitSec = 10,
                                 apply = { SubscriptionManager.activateNode(this@MainActivity, node.id) }
                             )
                         )
                     }
 
-                    // 2) Layer 2: Personal Worker XHTTP
+                    // Build clean Cloudflare MASQUE H2 IP pool (up to 5 unique valid IPs)
                     val cleanIps = (EndpointScanner.getWarmPool(this@MainActivity) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
                         .map { it.trim() }
-                        .filter { it.contains(":") }
+                        .filter { it.contains(":") && !it.startsWith("162.159.192.") }
                         .distinct()
                         .take(5)
 
+                    // 2) Layer 2: Personal Worker XHTTP
                     if (cfg.layer2WorkerXhttp && cfg.workerXhttpLink.isNotBlank()) {
                         val firstClean = cleanIps.firstOrNull() ?: "162.159.198.231:443"
                         val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(cfg.workerXhttpLink, firstClean)
                         plan.add(
-                            RescueStep(
+                            RescueCandidate(
+                                id = "layer2_worker",
                                 title = "لایه ۲: Worker XHTTP",
                                 detail = "IP تمیز ${SurvivalLayersManager.extractHostOnly(firstClean)}",
-                                maxWaitSec = 12,
+                                maxWaitSec = 11,
                                 apply = {
                                     val cur = AetherConfig.load(this@MainActivity)
                                     AetherConfig.save(
@@ -826,10 +855,11 @@ class MainActivity : AppCompatActivity() {
                     if (cfg.layer1AetherTcpCleanIp) {
                         cleanIps.forEachIndexed { idx, ep ->
                             plan.add(
-                                RescueStep(
+                                RescueCandidate(
+                                    id = "layer1_ip_$idx",
                                     title = "لایه ۱: Aether TCP/443 (IP ${idx + 1}/5)",
                                     detail = ep,
-                                    maxWaitSec = 10,
+                                    maxWaitSec = 9,
                                     apply = {
                                         val cur = AetherConfig.load(this@MainActivity)
                                         AetherConfig.save(
@@ -852,10 +882,11 @@ class MainActivity : AppCompatActivity() {
 
                     // 4) Fast Fallback: Psiphon
                     plan.add(
-                        RescueStep(
+                        RescueCandidate(
+                            id = "psiphon_only",
                             title = "مسیر سریع Psiphon",
-                            detail = "Aether + Psiphon (Auto)",
-                            maxWaitSec = 18,
+                            detail = "Aether + Psiphon (مستقل)",
+                            maxWaitSec = 16,
                             apply = {
                                 val cur = AetherConfig.load(this@MainActivity)
                                 AetherConfig.save(
@@ -871,13 +902,14 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
-                    // 5) Last-Resort Layer 4: Tor WebTunnel / Snowflake (liblyrebird.so)
+                    // 5) Last-Resort Layer 4: Tor
                     if (cfg.layer4TorPtSurvival) {
                         plan.add(
-                            RescueStep(
-                                title = "لایه ۴: Tor WebTunnel / Snowflake",
-                                detail = "خط آخر بقا (تا ۵۵ ثانیه)",
-                                maxWaitSec = 55,
+                            RescueCandidate(
+                                id = "layer4_tor",
+                                title = "لایه ۴: شبکه Tor",
+                                detail = "خط آخر بقا (مسیر مستقیم/پل)",
+                                maxWaitSec = 40,
                                 apply = {
                                     val cur = AetherConfig.load(this@MainActivity)
                                     AetherConfig.save(
@@ -886,7 +918,7 @@ class MainActivity : AppCompatActivity() {
                                             activeEngine = "aether",
                                             psiphon = "off",
                                             tor = "only",
-                                            selectedNodeLabel = "Tor Survival (Snowflake/WebTunnel)"
+                                            selectedNodeLabel = "Tor Survival (Auto-Rescue)"
                                         )
                                     )
                                 }
@@ -894,9 +926,16 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
 
+                    plan.forEach { autoRescueOptions[it.id] = it }
+
                     val total = plan.size
-                    var winnerTitle = ""
-                    var winnerDetail = ""
+                    val workingList = mutableListOf<JSONObject>()
+
+                    fun buildWorkingArray(): org.json.JSONArray {
+                        val arr = org.json.JSONArray()
+                        workingList.sortedBy { it.optInt("pingMs", 99999) }.forEach { arr.put(it) }
+                        return arr
+                    }
 
                     for ((idx, step) in plan.withIndex()) {
                         if (!autoRescueRunning.get()) break
@@ -908,7 +947,8 @@ class MainActivity : AppCompatActivity() {
                                 .put("total", total)
                                 .put("stageName", step.title)
                                 .put("detail", step.detail)
-                                .put("message", "⏳ تست روش ${idx + 1} از $total: ${step.title} (${step.detail})...")
+                                .put("working", buildWorkingArray())
+                                .put("message", "⏳ تست روش ${idx + 1} از $total: ${step.title} (${step.detail}) — پیدا شده: ${workingList.size}")
                         )
                         VpnStateStore.appendLog("[Auto-Rescue] تست روش ${idx + 1}/$total: ${step.title} — ${step.detail}")
 
@@ -924,43 +964,73 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
 
-                        var connectedOk = false
+                        var latencyMs = -1
                         for (sec in 1..step.maxWaitSec) {
                             if (!autoRescueRunning.get()) break
                             try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
-                            if (sec >= 3 && EndpointScanner.verifySocksConnectivity(ZirgozarVpnService.liveSocksPort)) {
-                                connectedOk = true
-                                break
+                            if (sec >= 3) {
+                                val probeMs = EndpointScanner.probeSocksLatencyMs(ZirgozarVpnService.liveSocksPort, 4000)
+                                if (probeMs > 0) {
+                                    latencyMs = probeMs
+                                    break
+                                }
                             }
                         }
 
-                        if (connectedOk) {
-                            winnerTitle = step.title
-                            winnerDetail = step.detail
-                            VpnStateStore.appendLog("[Auto-Rescue] ✅ مسیر باز پیدا شد: ${step.title} (${step.detail})")
-                            break
+                        if (!autoRescueRunning.get()) break
+
+                        if (latencyMs > 0) {
+                            val item = JSONObject()
+                                .put("id", step.id)
+                                .put("title", step.title)
+                                .put("detail", step.detail)
+                                .put("pingMs", latencyMs)
+                            workingList.add(item)
+                            VpnStateStore.appendLog("[Auto-Rescue] ✅ تایید شد: ${step.title} (${step.detail}) — ${latencyMs}ms")
+                            emitJsEvent(
+                                "auto_rescue_progress",
+                                JSONObject()
+                                    .put("step", idx + 1)
+                                    .put("total", total)
+                                    .put("stageName", step.title)
+                                    .put("detail", step.detail)
+                                    .put("working", buildWorkingArray())
+                                    .put("message", "✅ روش ${step.title} تایید شد (${latencyMs}ms) — ادامه تست برای یافتن گزینه‌های بیشتر...")
+                            )
                         } else {
                             VpnStateStore.appendLog("[Auto-Rescue] ❌ ${step.title} پاسخ نداد؛ رفتن به روش بعدی...")
                         }
                     }
 
-                    if (winnerTitle.isNotEmpty()) {
-                        emitJsEvent(
-                            "auto_rescue_done",
-                            JSONObject()
-                                .put("ok", true)
-                                .put("stageName", winnerTitle)
-                                .put("detail", winnerDetail)
-                                .put("config", AetherConfig.load(this@MainActivity).toJson())
-                                .put("message", "✅ اتصال موفق با: $winnerTitle ($winnerDetail)")
-                        )
-                    } else if (autoRescueRunning.get()) {
-                        emitJsEvent(
-                            "auto_rescue_done",
-                            JSONObject()
-                                .put("ok", false)
-                                .put("message", "هیچ‌کدام از $total روش در این لحظه پاسخ ندادند. اینترنت پایه گوشی را بررسی کرده و دوباره امتحان کنید.")
-                        )
+                    // Only emit final summary if user did not already click a working method mid-scan
+                    if (autoRescueRunning.get()) {
+                        // Stop temporary test tunnel so user explicitly clicks their chosen method
+                        runOnUiThread {
+                            try {
+                                startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                                    action = ZirgozarVpnService.ACTION_STOP
+                                })
+                            } catch (_: Throwable) {}
+                        }
+
+                        val finalArr = buildWorkingArray()
+                        if (finalArr.length() > 0) {
+                            emitJsEvent(
+                                "auto_rescue_done",
+                                JSONObject()
+                                    .put("ok", true)
+                                    .put("working", finalArr)
+                                    .put("message", "✅ تست پایان یافت! ${finalArr.length()} روش فعال پیدا شد — روی هرکدام کلیک کنید تا وصل شود:")
+                            )
+                        } else {
+                            emitJsEvent(
+                                "auto_rescue_done",
+                                JSONObject()
+                                    .put("ok", false)
+                                    .put("working", finalArr)
+                                    .put("message", "هیچ‌کدام از $total روش در این لحظه پاسخ ندادند. اینترنت پایه گوشی را بررسی کرده و دوباره امتحان کنید.")
+                            )
+                        }
                     }
                 } catch (t: Throwable) {
                     emitJsEvent(

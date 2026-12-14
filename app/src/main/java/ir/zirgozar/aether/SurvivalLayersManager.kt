@@ -7,9 +7,9 @@ object SurvivalLayersManager {
     val OFFLINE_CLEAN_IPS = listOf(
         "162.159.198.231:443",
         "162.159.198.175:443",
-        "162.159.192.11:443",
-        "188.114.96.1:443",
-        "188.114.97.2:443"
+        "162.159.198.227:443",
+        "162.159.198.2:443",
+        "162.159.199.2:443"
     )
 
     val DEFAULT_TOR_PT_BRIDGES = emptyList<String>()
