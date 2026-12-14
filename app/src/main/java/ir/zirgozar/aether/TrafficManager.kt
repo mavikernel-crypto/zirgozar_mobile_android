@@ -835,7 +835,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "vless")
             put("settings", JSONObject().put("vnext", vnext))
-            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech, q["mode"].orEmpty(), q["extra"].orEmpty()))
+            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech, uri.getQueryParameter("mode") ?: "", uri.getQueryParameter("extra") ?: ""))
         }
     }
 
@@ -865,7 +865,7 @@ object TrafficManager {
             put("tag", "proxy")
             put("protocol", "trojan")
             put("settings", JSONObject().put("servers", servers))
-            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech, q["mode"].orEmpty(), q["extra"].orEmpty()))
+            put("streamSettings", buildStreamSettings(type, security, sni, fp, path, hostHeader, pbk, sid, fm, cs, ech, uri.getQueryParameter("mode") ?: "", uri.getQueryParameter("extra") ?: ""))
         }
     }
 
