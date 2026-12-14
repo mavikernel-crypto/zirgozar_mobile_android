@@ -1,3 +1,28 @@
+/* ---------- Pure DOM Security Helpers (Anti-XSS) ---------- */
+function mkEl(tag, props, ...children) {
+  const el = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null) continue;
+      if (k === 'cls') el.className = v;
+      else if (k === 'css') el.style.cssText = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'type' || k === 'src' || k === 'alt' || k === 'title') el[k] = v;
+      else if (k === 'checked' || k === 'disabled') el[k] = !!v;
+      else el.setAttribute(k, String(v));
+    }
+  }
+  for (const ch of children) {
+    if (ch === undefined || ch === null || ch === false) continue;
+    el.appendChild(typeof ch === 'string' ? document.createTextNode(ch) : ch);
+  }
+  return el;
+}
+function setBtnSpans(btn, icon, label) {
+  if (!btn) return;
+  btn.replaceChildren(mkEl('span', { text: icon }), mkEl('span', { text: label }));
+}
+
 let scanTimer = null;
 let trafficState = null;
 let currentEngine = 'aether';
@@ -40,15 +65,15 @@ window.__onAndroidEvent = function(event, data) {
     loadInitial(); loadSubs();
   } else if (event === 'ai_unlock_done') {
     const b = document.getElementById('aiCheckBtn');
-    if (b) { b.disabled = false; b.innerHTML = '<span>🤖</span><span>سنجش هوش مصنوعی</span>'; }
+    if (b) { b.disabled = false; setBtnSpans(b, '🤖', 'سنجش هوش مصنوعی'); }
     const grid = document.getElementById('aiUnlockGrid');
     if (grid && data && Array.isArray(data.results)) {
       grid.style.display = 'grid';
-      grid.innerHTML = '';
+      grid.replaceChildren();
       data.results.forEach(item => {
         const cell = document.createElement('div');
         cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (item.ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:12px;padding:6px 4px;text-align:center;';
-        cell.innerHTML = '<div style="font-size:12px;font-weight:800;color:' + (item.ok ? '#6ee7b7' : '#fda4af') + ';">' + (item.ok ? '✅ ' : '❌ ') + esc(item.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;direction:ltr;">' + esc(item.detail || '') + '</div>';
+        cell.replaceChildren(mkEl('div', { css: 'font-size:12px;font-weight:800;color:' + (item.ok ? '#6ee7b7' : '#fda4af') + ';', text: (item.ok ? '✅ ' : '❌ ') + (item.name || '') }), mkEl('div', { css: 'font-size:9.5px;color:var(--muted);margin-top:2px;direction:ltr;', text: item.detail || '' }));
         grid.appendChild(cell);
       });
       const hasFail = data.results.some(x => !x.ok);
@@ -88,9 +113,10 @@ window.__onAndroidEvent = function(event, data) {
       box.style.display = 'block';
       const s = data.ssl || {};
       const g = data.geo || {};
-      box.innerHTML =
-        '<div style="color:' + (s.ok ? '#6ee7b7' : '#fda4af') + ';">' + (s.ok ? '✅ ' : '⚠️ ') + esc(s.label || '') + ' <small style="color:var(--muted);">(' + esc(s.issuer || '') + ')</small></div>' +
-        '<div style="color:' + (g.ok ? '#6ee7b7' : '#fcd34d') + ';">' + (g.ok ? '✅ ' : '⚠️ ') + esc(g.label || '') + ' <small style="color:var(--muted);">' + esc(g.isp || '') + '</small></div>';
+      box.replaceChildren(
+        mkEl('div', { css: 'color:' + (s.ok ? '#6ee7b7' : '#fda4af') + ';' }, (s.ok ? '✅ ' : '⚠️ ') + (s.label || '') + ' ', mkEl('small', { css: 'color:var(--muted);', text: '(' + (s.issuer || '') + ')' })),
+        mkEl('div', { css: 'color:' + (g.ok ? '#6ee7b7' : '#fcd34d') + ';' }, (g.ok ? '✅ ' : '⚠️ ') + (g.label || '') + ' ', mkEl('small', { css: 'color:var(--muted);', text: g.isp || '' }))
+      );
     }
   } else if (event === 'stream_check_done') {
     const b = document.getElementById('streamCheckBtn');
@@ -98,11 +124,11 @@ window.__onAndroidEvent = function(event, data) {
     const grid = document.getElementById('streamCheckGrid');
     if (grid && data && data.results) {
       grid.style.display = 'grid';
-      grid.innerHTML = '';
+      grid.replaceChildren();
       data.results.forEach(r => {
         const cell = document.createElement('div');
         cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (r.ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:11px;padding:6px 4px;text-align:center;';
-        cell.innerHTML = '<div style="font-size:11px;font-weight:800;color:' + (r.ok ? '#6ee7b7' : '#fda4af') + ';">' + (r.ok ? '✅ ' : '❌ ') + esc(r.name) + '</div><div style="font-size:9.5px;color:var(--muted);margin-top:2px;">' + esc(r.detail || '') + '</div>';
+        cell.replaceChildren(mkEl('div', { css: 'font-size:11px;font-weight:800;color:' + (r.ok ? '#6ee7b7' : '#fda4af') + ';', text: (r.ok ? '✅ ' : '❌ ') + (r.name || '') }), mkEl('div', { css: 'font-size:9.5px;color:var(--muted);margin-top:2px;', text: r.detail || '' }));
         grid.appendChild(cell);
       });
     }
@@ -121,11 +147,11 @@ window.__onAndroidEvent = function(event, data) {
     if (typeof loadTraffic === 'function') loadTraffic();
   } else if (event === 'leak_test_done') {
     const b = document.getElementById('leakTestBtn');
-    if (b) { b.disabled = false; b.innerHTML = '<span>🛡️</span><span>تست نشت DNS و IP (Leak Test)</span>'; }
+    if (b) { b.disabled = false; setBtnSpans(b, '🛡️', 'تست نشت DNS و IP (Leak Test)'); }
     const grid = document.getElementById('leakTestGrid');
     if (grid && data) {
       grid.style.display = 'grid';
-      grid.innerHTML = '';
+      grid.replaceChildren();
       const items = [
         { title: 'IP خروجی', obj: data.ip || {} },
         { title: 'نشت DNS', obj: data.dns || {} },
@@ -135,7 +161,7 @@ window.__onAndroidEvent = function(event, data) {
         const ok = !!it.obj.ok;
         const cell = document.createElement('div');
         cell.style.cssText = 'background:rgba(7,11,20,0.68);border:1px solid ' + (ok ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)') + ';border-radius:12px;padding:6px 4px;text-align:center;';
-        cell.innerHTML = '<div style="font-size:11.5px;font-weight:800;color:' + (ok ? '#6ee7b7' : '#fda4af') + ';">' + (ok ? '✅ ' : '⚠️ ') + esc(it.title) + '</div><div style="font-size:9.5px;color:#e2e8f0;margin-top:2px;direction:ltr;">' + esc(it.obj.label || '') + '</div><div style="font-size:9px;color:var(--muted);margin-top:1px;">' + esc(it.obj.detail || '') + '</div>';
+        cell.replaceChildren(mkEl('div', { css: 'font-size:11.5px;font-weight:800;color:' + (ok ? '#6ee7b7' : '#fda4af') + ';', text: (ok ? '✅ ' : '⚠️ ') + (it.title || '') }), mkEl('div', { css: 'font-size:9.5px;color:#e2e8f0;margin-top:2px;direction:ltr;', text: it.obj.label || '' }), mkEl('div', { css: 'font-size:9px;color:var(--muted);margin-top:1px;', text: it.obj.detail || '' }));
         grid.appendChild(cell);
       });
       showToast('تست نشت DNS و IP انجام شد');
@@ -166,7 +192,7 @@ window.__onAndroidEvent = function(event, data) {
     } catch (e) {}
   } else if (event === 'speed_done') {
     const b = document.getElementById('speedBtn');
-    if (b) { b.disabled = false; b.innerHTML = '<span>🚀</span><span>تست سرعت</span>'; }
+    if (b) { b.disabled = false; setBtnSpans(b, '🚀', 'تست سرعت'); }
     if (data && data.message) showToast(data.message);
   } else if (event === 'ping_all_done') {
     const btn = document.getElementById('pingAllBtn');
@@ -623,13 +649,13 @@ function runNetLab() {
 function runLeakTest() {
   if (!window.ZirgozarAndroid) return;
   const b = document.getElementById('leakTestBtn');
-  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست نشت DNS و IP...</span>'; }
+  if (b) { b.disabled = true; setBtnSpans(b, '⏳', 'در حال تست نشت DNS و IP...'); }
   ZirgozarAndroid.runLeakTestAsync();
 }
 function runAiUnlockCheck() {
   if (!window.ZirgozarAndroid) return;
   const b = document.getElementById('aiCheckBtn');
-  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست...</span>'; }
+  if (b) { b.disabled = true; setBtnSpans(b, '⏳', 'در حال تست...'); }
   ZirgozarAndroid.checkAiUnlockAsync();
 }
 function openTelegramProxy() {
@@ -639,7 +665,7 @@ function pauseResume() { if (window.ZirgozarAndroid) ZirgozarAndroid.pauseResume
 function runSpeedTest() {
   if (!window.ZirgozarAndroid) return;
   const b = document.getElementById('speedBtn');
-  if (b) { b.disabled = true; b.innerHTML = '<span>⏳</span><span>در حال تست...</span>'; }
+  if (b) { b.disabled = true; setBtnSpans(b, '⏳', 'در حال تست...'); }
   ZirgozarAndroid.runSpeedBenchmarkAsync();
 }
 function runIspTuner() {
@@ -664,23 +690,24 @@ function refreshLiveConns() {
   if (!window.ZirgozarAndroid) return;
   const list = JSON.parse(ZirgozarAndroid.getLiveConnections());
   const box = document.getElementById('liveConnsBox');
-  box.innerHTML = '';
+  box.replaceChildren();
   if (!list.length) {
-    box.innerHTML = '<p style="font-size:11.5px;color:var(--muted);text-align:center;margin:6px 0;">هنوز اتصالی ثبت نشده است (پس از اتصال VPN دوباره بروزرسانی کنید).</p>';
+    box.replaceChildren(mkEl('p', { css: 'font-size:11.5px;color:var(--muted);text-align:center;margin:6px 0;', text: 'هنوز اتصالی ثبت نشده است (پس از اتصال VPN دوباره بروزرسانی کنید).' }));
     return;
   }
   list.slice(0, 25).forEach(c => {
     const row = document.createElement('div');
     row.className = 'live-conn-row';
     const badgeCls = c.target === 'direct' ? 'tag-direct' : (c.target === 'block' ? 'tag-block' : 'tag-proxy');
-    row.innerHTML = `
-      <div style="min-width:0;flex:1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-        <span style="color:#fff;font-weight:700;">${esc(c.host)}</span>
-        <span style="color:var(--muted);font-size:9.5px;margin-left:5px;">${esc(c.time)}</span>
-      </div>
-      <span class="rule-tag ${badgeCls}">${esc(c.target)}</span>
-      <button class="btn pill-nowrap btn-qd" style="padding:2px 6px !important;font-size:9.5px !important;">مستقیم</button>
-      <button class="btn pill-nowrap btn-qp" style="padding:2px 6px !important;font-size:9.5px !important;">تونل</button>`;
+    row.replaceChildren(
+      mkEl('div', { css: 'min-width:0;flex:1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
+        mkEl('span', { css: 'color:#fff;font-weight:700;', text: c.host || '' }),
+        mkEl('span', { css: 'color:var(--muted);font-size:9.5px;margin-left:5px;', text: c.time || '' })
+      ),
+      mkEl('span', { cls: 'rule-tag ' + badgeCls, text: c.target || '' }),
+      mkEl('button', { cls: 'btn pill-nowrap btn-qd', css: 'padding:2px 6px !important;font-size:9.5px !important;', text: 'مستقیم' }),
+      mkEl('button', { cls: 'btn pill-nowrap btn-qp', css: 'padding:2px 6px !important;font-size:9.5px !important;', text: 'تونل' })
+    );
     row.querySelector('.btn-qd').onclick = () => { ZirgozarAndroid.quickRouteDomain(c.host, 'direct'); showToast(c.host + ' به مسیر مستقیم اضافه شد'); loadTraffic(); };
     row.querySelector('.btn-qp').onclick = () => { ZirgozarAndroid.quickRouteDomain(c.host, 'proxy'); showToast(c.host + ' به مسیر تونل اضافه شد'); loadTraffic(); };
     box.appendChild(row);
@@ -766,14 +793,15 @@ function loadUsageChart() {
     const days = d.last7Days || [];
     const maxVal = Math.max(1, ...days.map(x => x.total || 0));
     const chart = document.getElementById('usageChart');
-    chart.innerHTML = '';
+    chart.replaceChildren();
     days.forEach(item => {
       const pct = Math.max(8, Math.round(((item.total || 0) / maxVal) * 100));
       const col = document.createElement('div');
       col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;';
-      col.innerHTML = `
-        <div style="width:100%;max-width:26px;height:${pct}%;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#38bdf8,#2563eb);" title="${esc(formatBytes(item.total || 0))}"></div>
-        <span style="font-size:9.5px;color:var(--muted);direction:ltr;">${esc(item.label)}</span>`;
+      col.replaceChildren(
+        mkEl('div', { css: 'width:100%;max-width:26px;height:' + pct + '%;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#38bdf8,#2563eb);', title: formatBytes(item.total || 0) }),
+        mkEl('span', { css: 'font-size:9.5px;color:var(--muted);direction:ltr;', text: item.label || '' })
+      );
       chart.appendChild(col);
     });
   } catch (e) {}
@@ -789,7 +817,7 @@ function showQrModal() {
   const link = document.getElementById('linkInput').value.trim();
   if (!link || !window.ZirgozarQR) return;
   const host = document.getElementById('qrSvgHost');
-  host.innerHTML = '';
+  host.replaceChildren();
   const svg = window.ZirgozarQR.svg(link, 230);
   if (svg) host.appendChild(svg);
   document.getElementById('qrModal').classList.add('open');
@@ -874,25 +902,29 @@ function loadSubs() {
   if (!window.ZirgozarAndroid) return;
   subState = JSON.parse(ZirgozarAndroid.getSubscriptionsState());
   const srcBox = document.getElementById('subSourcesList');
-  srcBox.innerHTML = '';
+  srcBox.replaceChildren();
   (subState.sources || []).forEach(s => {
     const isEn = s.enabled !== false;
     const card = document.createElement('div');
     card.className = 'sub-card';
     card.style.opacity = isEn ? '1' : '0.62';
-    card.innerHTML = `
-      <div class="rule-head" style="align-items:center;">
-        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <strong style="font-size:13px;">${esc(s.name)}</strong>
-          <span class="engine-badge">${isEn ? (Number(s.nodeCount || 0) + ' سرور') : 'غیرفعال'}</span>
-        </div>
-        <label class="switch" style="flex-shrink:0;"><input type="checkbox" class="sub-en-chk" ${isEn ? 'checked' : ''}><span class="slider"></span></label>
-      </div>
-      <div style="font-size:10.5px;color:var(--muted);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;">${esc(s.url)}</div>
-      <div class="btn-row">
-        <button class="btn btn-primary btn-ref" ${isEn ? '' : 'disabled style="opacity:0.5;"'}>🔄 به‌روزرسانی</button>
-        <button class="btn btn-danger btn-del" style="flex:0 0 76px;">حذف</button>
-      </div>`;
+    card.replaceChildren(
+      mkEl('div', { cls: 'rule-head', css: 'align-items:center;' },
+        mkEl('div', { css: 'display:flex;align-items:center;gap:8px;min-width:0;' },
+          mkEl('strong', { css: 'font-size:13px;', text: s.name || '' }),
+          mkEl('span', { cls: 'engine-badge', text: isEn ? (Number(s.nodeCount || 0) + ' سرور') : 'غیرفعال' })
+        ),
+        mkEl('label', { cls: 'switch', css: 'flex-shrink:0;' },
+          mkEl('input', { type: 'checkbox', cls: 'sub-en-chk', checked: isEn }),
+          mkEl('span', { cls: 'slider' })
+        )
+      ),
+      mkEl('div', { css: 'font-size:10.5px;color:var(--muted);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;', text: s.url || '' }),
+      mkEl('div', { cls: 'btn-row' },
+        mkEl('button', { cls: 'btn btn-primary btn-ref', disabled: !isEn, css: isEn ? '' : 'opacity:0.5;', text: '🔄 به‌روزرسانی' }),
+        mkEl('button', { cls: 'btn btn-danger btn-del', css: 'flex:0 0 76px;', text: 'حذف' })
+      )
+    );
     card.querySelector('.sub-en-chk').onchange = (ev) => toggleSubEnabled(s.id, ev.target.checked);
     card.querySelector('.btn-ref').onclick = () => refreshSub(s.id);
     card.querySelector('.btn-del').onclick = () => deleteSub(s.id);
@@ -1006,9 +1038,9 @@ function renderNodes() {
   const q = (document.getElementById('nodeSearch').value || '').toLowerCase();
   const filtered = q ? list.filter(n => (n.name || '').toLowerCase().includes(q) || (n.host || '').toLowerCase().includes(q)) : list;
   const box = document.getElementById('nodesList');
-  box.innerHTML = '';
+  box.replaceChildren();
   if (!filtered.length) {
-    box.innerHTML = '<p style="font-size:12px;color:var(--muted);text-align:center;">سروری یافت نشد.</p>';
+    box.replaceChildren(mkEl('p', { css: 'font-size:12px;color:var(--muted);text-align:center;', text: 'سروری یافت نشد.' }));
     return;
   }
 
@@ -1040,7 +1072,7 @@ function renderNodes() {
     const isCollapsed = !!collapsedGroups[g.key] && !q;
     const hdr = document.createElement('div');
     hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:7px 10px;margin:8px 0 5px 0;background:rgba(30,41,59,0.72);border:1px solid var(--border);border-radius:11px;cursor:pointer;user-select:none;';
-    hdr.innerHTML = `<span style="font-size:12px;font-weight:800;color:#e2e8f0;">${isCollapsed ? '▸ ' : '▾ '}${esc(g.title)}</span><span class="engine-badge">${g.items.length}</span>`;
+    hdr.replaceChildren(mkEl('span', { css: 'font-size:12px;font-weight:800;color:#e2e8f0;', text: (isCollapsed ? '▸ ' : '▾ ') + (g.title || '') }), mkEl('span', { cls: 'engine-badge', text: String(g.items.length) }));
     hdr.onclick = () => { collapsedGroups[g.key] = !collapsedGroups[g.key]; renderNodes(); };
     box.appendChild(hdr);
     if (!isCollapsed) {
@@ -1093,22 +1125,22 @@ function filterApps() {
   const q = (document.getElementById('appSearchInput').value || '').toLowerCase();
   const list = q ? allInstalledApps.filter(a => (a.label || '').toLowerCase().includes(q) || (a.pkg || '').toLowerCase().includes(q)) : allInstalledApps;
   const box = document.getElementById('appsList');
-  box.innerHTML = '';
+  box.replaceChildren();
   if (!list.length) {
-    box.innerHTML = '<p style="font-size:12px;color:var(--muted);text-align:center;">برنامه‌ای یافت نشد.</p>';
+    box.replaceChildren(mkEl('p', { css: 'font-size:12px;color:var(--muted);text-align:center;', text: 'برنامه‌ای یافت نشد.' }));
     return;
   }
   list.forEach(a => {
     const row = document.createElement('label');
     row.className = 'app-row';
-    const iconHtml = a.icon ? `<img src="${esc(a.icon)}" alt="">` : '';
-    row.innerHTML = `
-      ${iconHtml}
-      <div class="app-info">
-        <strong>${esc(a.label)}</strong>
-        <small>${esc(a.pkg)}</small>
-      </div>
-      <input type="checkbox" ${a.selected ? 'checked' : ''}>`;
+    row.replaceChildren(
+      a.icon ? mkEl('img', { src: a.icon, alt: '' }) : null,
+      mkEl('div', { cls: 'app-info' },
+        mkEl('strong', { text: a.label || '' }),
+        mkEl('small', { text: a.pkg || '' })
+      ),
+      mkEl('input', { type: 'checkbox', checked: !!a.selected })
+    );
     row.querySelector('input').onchange = (ev) => onToggleApp(a.pkg, ev.target.checked);
     box.appendChild(row);
   });
@@ -1149,41 +1181,42 @@ function loadTraffic() {
 function renderTrafficLists() {
   if (!trafficState) return;
   const domBox = document.getElementById('directDomChips');
-  domBox.innerHTML = '';
+  domBox.replaceChildren();
   (trafficState.directDomains || []).forEach((d, idx) => {
     const sp = document.createElement('span');
     sp.className = 'chip';
-    sp.innerHTML = `${esc(d)}<button>×</button>`;
+    sp.replaceChildren(document.createTextNode(d || ''), mkEl('button', { text: '×' }));
     sp.querySelector('button').onclick = () => removeDirectDom(idx);
     domBox.appendChild(sp);
   });
 
   const ipBox = document.getElementById('directIpChips');
-  ipBox.innerHTML = '';
+  ipBox.replaceChildren();
   (trafficState.directIps || []).forEach((ip, idx) => {
     const sp = document.createElement('span');
     sp.className = 'chip';
-    sp.innerHTML = `${esc(ip)}<button>×</button>`;
+    sp.replaceChildren(document.createTextNode(ip || ''), mkEl('button', { text: '×' }));
     sp.querySelector('button').onclick = () => removeDirectIp(idx);
     ipBox.appendChild(sp);
   });
 
   const srBox = document.getElementById('shuntList');
-  srBox.innerHTML = '';
+  srBox.replaceChildren();
   const actionLabels = { proxy: ['تونل (Proxy)', 'tag-proxy'], direct: ['مستقیم (Direct)', 'tag-direct'], block: ['مسدود (Block)', 'tag-block'] };
   (trafficState.shuntRules || []).forEach((r, idx) => {
     const lbl = actionLabels[r.action] || [r.action, 'tag-proxy'];
     const div = document.createElement('div');
     div.className = 'rule-item';
-    div.innerHTML = `
-      <div class="rule-head">
-        <strong style="font-size:12.5px;">${esc(r.remarks)}</strong>
-        <div>
-          <span class="rule-tag ${lbl[1]}">${esc(lbl[0])}</span>
-          <button class="btn btn-danger btn-del-sr" style="padding:2px 8px;margin-right:4px;">حذف</button>
-        </div>
-      </div>
-      <div style="font-size:11px;color:var(--muted);direction:ltr;text-align:left;">${esc((r.domains || []).join(', '))}</div>`;
+    div.replaceChildren(
+      mkEl('div', { cls: 'rule-head' },
+        mkEl('strong', { css: 'font-size:12.5px;', text: r.remarks || '' }),
+        mkEl('div', null,
+          mkEl('span', { cls: 'rule-tag ' + lbl[1], text: lbl[0] || '' }),
+          mkEl('button', { cls: 'btn btn-danger btn-del-sr', css: 'padding:2px 8px;margin-right:4px;', text: 'حذف' })
+        )
+      ),
+      mkEl('div', { css: 'font-size:11px;color:var(--muted);direction:ltr;text-align:left;', text: (r.domains || []).join(', ') })
+    );
     div.querySelector('.btn-del-sr').onclick = () => removeShuntRule(idx);
     srBox.appendChild(div);
   });
@@ -1242,7 +1275,7 @@ function refreshGeoStatus() {
   const g = JSON.parse(ZirgozarAndroid.getGeoStatus());
   const ipStr = g.geoipPresent ? `✅ GeoIP (${formatBytes(g.geoipSize)})` : '❌ GeoIP دانلود نشده';
   const siteStr = g.geositePresent ? `✅ Geosite ${esc(g.geositeEdition)} (${formatBytes(g.geositeSize)})` : '❌ Geosite دانلود نشده';
-  document.getElementById('geoStatusBox').innerHTML = `${ipStr} &nbsp;|&nbsp; ${siteStr}`;
+  document.getElementById('geoStatusBox').textContent = ipStr + '  |  ' + siteStr;
 }
 
 function updateGeo() {
@@ -1257,20 +1290,21 @@ function loadCores() {
   if (!window.ZirgozarAndroid) return;
   const list = JSON.parse(ZirgozarAndroid.getCoresStatus());
   const box = document.getElementById('coresList');
-  box.innerHTML = '';
+  box.replaceChildren();
   list.forEach(c => {
     const card = document.createElement('div');
     card.className = 'core-card';
-    card.innerHTML = `
-      <div class="rule-head">
-        <div>
-          <strong style="font-size:13.5px;">${esc(c.name)}</strong>
-          <span style="font-size:10px;color:var(--muted);margin-right:6px;">(${esc(c.arch)})</span>
-        </div>
-        <span class="ver-pill">${esc(c.version)}</span>
-      </div>
-      <div style="font-size:11.5px;color:var(--muted);margin-bottom:9px;">${esc(c.role)}</div>
-      <button class="btn btn-primary btn-upd" style="width:100%;">🔄 بررسی آخرین نسخه و آپدیت ${esc(c.name)}</button>`;
+    card.replaceChildren(
+      mkEl('div', { cls: 'rule-head' },
+        mkEl('div', null,
+          mkEl('strong', { css: 'font-size:13.5px;', text: c.name || '' }),
+          mkEl('span', { css: 'font-size:10px;color:var(--muted);margin-right:6px;', text: '(' + (c.arch || '') + ')' })
+        ),
+        mkEl('span', { cls: 'ver-pill', text: c.version || '' })
+      ),
+      mkEl('div', { css: 'font-size:11.5px;color:var(--muted);margin-bottom:9px;', text: c.role || '' }),
+      mkEl('button', { cls: 'btn btn-primary btn-upd', css: 'width:100%;', text: '🔄 بررسی آخرین نسخه و آپدیت ' + (c.name || '') })
+    );
     const btn = card.querySelector('.btn-upd');
     btn.onclick = () => {
       btn.disabled = true;
@@ -1383,7 +1417,17 @@ let statusTimer = null;
 function startStatusPolling() {
   if (statusTimer) return;
   pollStatus();
-  statusTimer = setInterval(pollStatus, 1500);
+  let _lastPollTs = 0;
+function adaptivePollTick() {
+  if (document.hidden) return;
+  const now = Date.now();
+  const gap = (window._lastVpnStatus === 'CONNECTED' || window._lastVpnStatus === 'CONNECTING') ? 1500 : 4000;
+  if (now - _lastPollTs < gap) return;
+  _lastPollTs = now;
+  pollStatus();
+}
+statusTimer = setInterval(adaptivePollTick, 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { _lastPollTs = 0; pollStatus(); } });
 }
 function stopStatusPolling() {
   if (statusTimer) {

@@ -253,7 +253,15 @@ function svg(text, px) {
 	el.setAttribute('width', px || 280);
 	el.setAttribute('height', px || 280);
 	el.setAttribute('shape-rendering', 'crispEdges');
-	el.innerHTML = '<rect width="' + w + '" height="' + w + '" fill="#fff"/><path fill="#000" d="' + d + '"/>';
+	const ns = 'http://www.w3.org/2000/svg';
+  const rect = document.createElementNS(ns, 'rect');
+  rect.setAttribute('width', String(w));
+  rect.setAttribute('height', String(w));
+  rect.setAttribute('fill', '#fff');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('fill', '#000');
+  path.setAttribute('d', d);
+  el.replaceChildren(rect, path);
 	return el;
 }
 
