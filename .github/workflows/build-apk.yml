@@ -1,17 +1,59 @@
-name: Build & Release Zirgozar Mobile v11 Apex (maviamin)
+name: Build & Release Soomali v13.0 Apex (Auto Core-Watcher)
 
 on:
   push:
     branches: [ main, master ]
   schedule:
-    - cron: '0 3 * * 1'
+    - cron: '0 3 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  check_cores:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.watcher.outputs.should_build }}
+      cores_signature: ${{ steps.watcher.outputs.cores_signature }}
+    steps:
+      - name: Check Latest Versions of All 5 Cores
+        id: watcher
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          get_tag() {
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$1/releases/latest"               | grep '"tag_name"' | head -n 1 | cut -d '"' -f 4 || echo "unknown"
+          }
+          V_AETHER=$(get_tag "CluvexStudio/Aether")
+          V_XRAY=$(get_tag "XTLS/Xray-core")
+          V_PATTN=$(get_tag "patterniha/Xray-core")
+          V_SB=$(get_tag "SagerNet/sing-box")
+          V_MIHOMO=$(get_tag "MetaCubeX/mihomo")
+
+          SIG="Cores: Aether=${V_AETHER} | Xray=${V_XRAY} | Patterniha=${V_PATTN} | sing-box=${V_SB} | Mihomo=${V_MIHOMO}"
+          echo "Current $SIG"
+          echo "cores_signature=$SIG" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "Manual/Push trigger detected -> building APK."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LAST_BODY=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/releases/latest" || true)
+          if echo "$LAST_BODY" | grep -Fq "$SIG"; then
+            echo "All 5 cores are already up-to-date in latest release -> skipping scheduled build."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New core update detected! Triggering automatic APK build..."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check_cores
+    if: needs.check_cores.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -209,7 +251,9 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Soomali ${{ env.RELEASE_TAG }}"
-          body: "Soomali v13.0 Apex (Inspired by Zirgozar) by maviamin — 5 Cores (Aether, Xray, Patterniha, sing-box, Mihomo) + Psiphon/Tor, ABI Splits (~45% lighter arm64 APK), True Event-Driven Standby, Adaptive GOGC/GOMEMLIMIT, Ultra-Eco & Modular AMOLED UI."
+          body: |
+            Soomali v13.0 Apex (Inspired by Zirgozar) by maviamin — 5 Cores + Psiphon/Tor, Smart Waterfall, ISP-Aware Tuning, ABI Splits, True Event-Driven Standby & Play Protect Clean.
+            ${{ needs.check_cores.outputs.cores_signature }}
           files: |
             release-apks/Soomali-arm64-v8a.apk
             release-apks/Soomali-armeabi-v7a.apk
