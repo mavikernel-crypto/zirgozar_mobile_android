@@ -862,7 +862,7 @@ class MainActivity : AppCompatActivity() {
                                     this@MainActivity,
                                     cur.copy(
                                         activeEngine = "aether",
-                                        psiphon = "auto",
+                                        psiphon = "only",
                                         tor = "off",
                                         selectedNodeLabel = "Aether + Psiphon (Auto-Rescue)"
                                     )
@@ -928,7 +928,7 @@ class MainActivity : AppCompatActivity() {
                         for (sec in 1..step.maxWaitSec) {
                             if (!autoRescueRunning.get()) break
                             try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
-                            if (sec >= 3 && EndpointScanner.verifySocksConnectivity(ZirgozarVpnService.XRAY_SOCKS_PORT)) {
+                            if (sec >= 3 && EndpointScanner.verifySocksConnectivity(ZirgozarVpnService.liveSocksPort)) {
                                 connectedOk = true
                                 break
                             }
@@ -976,7 +976,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun evaluateRealQuality() {
             bgExecutor.execute {
-                val res = QualityEvaluator.evaluate(ZirgozarVpnService.XRAY_SOCKS_PORT)
+                val res = QualityEvaluator.evaluate(ZirgozarVpnService.liveSocksPort)
                 emitJsEvent("quality_eval_done", JSONObject(res))
             }
         }

@@ -60,6 +60,7 @@ class ZirgozarVpnService : VpnService() {
         const val ACTION_PAUSE = "ir.zirgozar.aether.PAUSE"
         const val ACTION_RESUME = "ir.zirgozar.aether.RESUME"
         const val XRAY_SOCKS_PORT = 10808
+        @Volatile var liveSocksPort: Int = XRAY_SOCKS_PORT
         const val XRAY_HTTP_PORT = 10809
         private const val BACKEND_SOCKS_PORT = 10818
         private const val CHAIN_UPSTREAM_PORT = 10819
@@ -298,7 +299,7 @@ class ZirgozarVpnService : VpnService() {
                 // 2. Start Xray Central Routing Engine (or bypass in Zero-Xray Pure Single-Core Mode)
                 val usePureSingleCore = TunnelConfigFactory.canUsePureSingleCore(cfg)
                 val activeSocksPort = if (usePureSingleCore) BACKEND_SOCKS_PORT else XRAY_SOCKS_PORT
-                currentActiveSocksPort = activeSocksPort
+                currentActiveSocksPort = activeSocksPort; liveSocksPort = activeSocksPort
                 var xProc: Process? = null
                 if (usePureSingleCore) {
                     VpnStateStore.appendLog("[PureMode] حالت تک‌هسته‌ای خالص فعال است (Xray میانی حذف شد • صرفه‌جویی ~25MB رم).")

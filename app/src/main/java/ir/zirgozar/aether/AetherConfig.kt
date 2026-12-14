@@ -236,8 +236,7 @@ data class AetherConfig(
         }
         if (effTor != "off") {
             if (lyrebirdBin != null && lyrebirdBin.exists()) { cmd.add("--tor-pt"); cmd.add(lyrebirdBin.absolutePath) }
-            val customBridges = torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-            val bridgeLines = if (customBridges.isNotEmpty()) customBridges else if (layer4TorPtSurvival) SurvivalLayersManager.DEFAULT_TOR_PT_BRIDGES else emptyList()
+            val bridgeLines = torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.lowercase().startsWith("snowflake ") }
             if (bridgeLines.isNotEmpty()) {
                 cmd.add("--tor-bridges")
                 for (b in bridgeLines) {

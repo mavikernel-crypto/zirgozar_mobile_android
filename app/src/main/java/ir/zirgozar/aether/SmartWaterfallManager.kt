@@ -88,7 +88,7 @@ object SmartWaterfallManager {
             context,
             cur.copy(
                 activeEngine = "aether",
-                psiphon = "auto",
+                psiphon = "only",
                 tor = "off",
                 selectedNodeLabel = "Aether + Psiphon (Waterfall)"
             )
