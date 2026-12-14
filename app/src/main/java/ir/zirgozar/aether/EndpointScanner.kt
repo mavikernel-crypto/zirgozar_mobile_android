@@ -287,6 +287,67 @@ object EndpointScanner {
         return probeSocksLatencyMs(port) > 0
     }
 
+    /**
+     * Optimization #2: Pre-Flight TCP Check (800ms timeout)
+     * Parses IPv4:port or [IPv6]:port and checks raw TCP handshake reachability.
+     * Returns connect latency in ms (>0) or -1 if blocked/unreachable.
+     */
+    fun preFlightTcpCheck(endpoint: String, timeoutMs: Int = 800): Int {
+        val ep = endpoint.trim()
+        if (!ep.contains(":")) return -1
+        val host: String
+        val port: Int
+        if (ep.startsWith("[")) {
+            val endBracket = ep.indexOf("]")
+            if (endBracket <= 1) return -1
+            host = ep.substring(1, endBracket)
+            port = ep.substring(endBracket + 2).toIntOrNull() ?: 443
+        } else {
+            host = ep.substringBeforeLast(":")
+            port = ep.substringAfterLast(":").toIntOrNull() ?: 443
+        }
+        if (host.isBlank() || port !in 1..65535) return -1
+        return try {
+            val t0 = System.nanoTime()
+            Socket().use { s ->
+                s.connect(InetSocketAddress(host, port), timeoutMs)
+            }
+            ((System.nanoTime() - t0) / 1_000_000L).toInt().coerceAtLeast(1)
+        } catch (_: Throwable) {
+            -1
+        }
+    }
+
+    /**
+     * Runs Pre-Flight TCP checks in parallel across all candidate endpoints (<1s total),
+     * drops unreachable IPs, and sorts reachable IPs by fastest handshake.
+     * Falls back to original list if all fail (e.g., transient packet loss).
+     */
+    fun filterReachableEndpointsParallel(endpoints: List<String>, timeoutMs: Int = 800): List<String> {
+        val distinct = endpoints.map { it.trim() }.filter { it.contains(":") }.distinct()
+        if (distinct.size <= 1) return distinct
+        val exec = java.util.concurrent.Executors.newFixedThreadPool(distinct.size.coerceAtMost(6))
+        return try {
+            val futures = distinct.map { ep ->
+                ep to exec.submit<Int> { preFlightTcpCheck(ep, timeoutMs) }
+            }
+            val reachable = mutableListOf<Pair<String, Int>>()
+            for ((ep, f) in futures) {
+                val ms = try { f.get(timeoutMs + 400L, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Throwable) { -1 }
+                if (ms > 0) reachable.add(ep to ms)
+            }
+            if (reachable.isNotEmpty()) {
+                reachable.sortedBy { it.second }.map { it.first }
+            } else {
+                distinct
+            }
+        } catch (_: Throwable) {
+            distinct
+        } finally {
+            exec.shutdownNow()
+        }
+    }
+
     private const val WARM_PREFS = "zirgozar_warm_pool_v12"
     private val DEFAULT_WARM_ENDPOINTS = SurvivalLayersManager.OFFLINE_CLEAN_IPS
 

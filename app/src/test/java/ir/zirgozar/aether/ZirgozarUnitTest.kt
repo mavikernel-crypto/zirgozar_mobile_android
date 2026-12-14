@@ -184,4 +184,18 @@ class ZirgozarUnitTest {
         assertTrue(SurvivalLayersManager.OFFLINE_CLEAN_IPS.size >= 5)
         assertTrue(SurvivalLayersManager.OFFLINE_CLEAN_IPS.none { it.startsWith("162.159.192.") })
     }
+
+    @Test
+    fun testIspWinnerCachePrioritization() {
+        val items = listOf("a", "b", "c", "d")
+        assertEquals(listOf("c", "a", "b", "d"), IspWinnerCache.prioritizeByWinner(items, "c") { it })
+        assertEquals(items, IspWinnerCache.prioritizeByWinner(items, "missing") { it })
+        assertEquals(items, IspWinnerCache.prioritizeByWinner(items, null) { it })
+    }
+
+    @Test
+    fun testPreFlightTcpRejectsInvalidInput() {
+        assertEquals(-1, EndpointScanner.preFlightTcpCheck("invalid-no-port", 200))
+        assertEquals(-1, EndpointScanner.preFlightTcpCheck(":443", 200))
+    }
 }

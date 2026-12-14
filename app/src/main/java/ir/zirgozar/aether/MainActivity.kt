@@ -43,15 +43,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingBackupPassword: String = ""
     @Volatile private var pendingEncryptedBackupJson: String = ""
     private val autoFindAiRunning = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val autoRescueRunning = java.util.concurrent.atomic.AtomicBoolean(false)
-    private data class RescueCandidate(
-        val id: String,
-        val title: String,
-        val detail: String,
-        val maxWaitSec: Int,
-        val apply: () -> Unit
-    )
-    private val autoRescueOptions = java.util.concurrent.ConcurrentHashMap<String, RescueCandidate>()
+
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -280,7 +272,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         autoFindAiRunning.set(false)
-        autoRescueRunning.set(false)
+        AutoRescueEngine.stop()
         AetherConfigForge.stopForge()
         try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
         try { webView.destroy() } catch (_: Throwable) {}
@@ -754,17 +746,19 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stopAutoRescue() {
-            autoRescueRunning.set(false)
+            AutoRescueEngine.stop()
             emitJsEvent("auto_rescue_done", JSONObject().put("ok", false).put("stopped", true).put("message", "جستجوی خودکار متوقف شد."))
         }
 
         @JavascriptInterface
         fun connectAutoRescueOption(optionId: String): String {
-            val cand = autoRescueOptions[optionId]
+            val cand = AutoRescueEngine.getCandidate(optionId)
                 ?: return JSONObject().put("ok", false).put("message", "این روش دیگر در لیست موجود نیست؛ دوباره تست بگیرید.").toString()
-            autoRescueRunning.set(false)
+            AutoRescueEngine.stop()
             return try {
                 cand.apply()
+                val isp = IspTuner.detectAndRecommend(this@MainActivity)
+                IspWinnerCache.recordWinner(this@MainActivity, "rescue", isp.ispKey, optionId)
                 VpnStateStore.appendLog("[Auto-Rescue] انتخاب کاربر: اتصال به ${cand.title} (${cand.detail})...")
                 runOnUiThread {
                     val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
@@ -791,296 +785,21 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startAutoRescue() {
-            if (!autoRescueRunning.compareAndSet(false, true)) {
-                return
-            }
-            bgExecutor.execute {
-                try {
-                    autoRescueOptions.clear()
-                    val cfg = AetherConfig.load(this@MainActivity)
-                    val activeNodes = SubscriptionManager.loadActiveNodes(this@MainActivity)
-                    val plan = mutableListOf<RescueCandidate>()
-
-                    // 1) Top 3 subscription servers
-                    val rankedNodes = activeNodes.sortedWith(
-                        compareByDescending<ProxyNode> { it.pinned }
-                            .thenBy { it.pingMs <= 0 }
-                            .thenBy { if (it.pingMs <= 0) Int.MAX_VALUE else it.pingMs }
-                    ).take(3)
-                    rankedNodes.forEachIndexed { idx, node ->
-                        val tag = if (node.pinned) "پین‌شده" else "سرور برتر ${idx + 1}"
-                        plan.add(
-                            RescueCandidate(
-                                id = "sub_$idx",
-                                title = "اشتراک ($tag)",
-                                detail = node.name,
-                                maxWaitSec = 10,
-                                apply = { SubscriptionManager.activateNode(this@MainActivity, node.id) }
-                            )
-                        )
-                    }
-
-                    // Build clean Cloudflare MASQUE H2 IP pool (up to 5 unique valid IPs)
-                    val cleanIps = (EndpointScanner.getWarmPool(this@MainActivity) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
-                        .map { it.trim() }
-                        .filter { it.contains(":") && !it.startsWith("162.159.192.") }
-                        .distinct()
-                        .take(5)
-
-                    // 2) Layer 2: Personal Worker XHTTP
-                    if (cfg.layer2WorkerXhttp && cfg.workerXhttpLink.isNotBlank()) {
-                        val firstClean = cleanIps.firstOrNull() ?: "162.159.198.231:443"
-                        val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(cfg.workerXhttpLink, firstClean)
-                        plan.add(
-                            RescueCandidate(
-                                id = "layer2_worker",
-                                title = "لایه ۲: Worker XHTTP",
-                                detail = "IP تمیز ${SurvivalLayersManager.extractHostOnly(firstClean)}",
-                                maxWaitSec = 11,
-                                apply = {
-                                    val cur = AetherConfig.load(this@MainActivity)
-                                    AetherConfig.save(
-                                        this@MainActivity,
-                                        cur.copy(
-                                            activeEngine = "xray",
-                                            customNodeLink = injected,
-                                            selectedNodeLabel = "Worker XHTTP (${SurvivalLayersManager.extractHostOnly(firstClean)})"
-                                        )
-                                    )
-                                }
-                            )
-                        )
-                    }
-
-                    // 3) Layer 1: Clean Cloudflare IPs on Aether TCP/443 (MASQUE H2, clean baseline)
-                    if (cfg.layer1AetherTcpCleanIp) {
-                        cleanIps.forEachIndexed { idx, ep ->
-                            plan.add(
-                                RescueCandidate(
-                                    id = "layer1_ip_$idx",
-                                    title = "لایه ۱: Aether TCP/443 (IP ${idx + 1}/${cleanIps.size})",
-                                    detail = ep,
-                                    maxWaitSec = 11,
-                                    apply = {
-                                        val cur = AetherConfig.load(this@MainActivity)
-                                        AetherConfig.save(
-                                            this@MainActivity,
-                                            cur.copy(
-                                                activeEngine = "aether",
-                                                protocol = "masque",
-                                                transport = "h2",
-                                                peer = ep,
-                                                sni = "cloudflareaccess.com",
-                                                fragment = false,
-                                                ech = false,
-                                                fingerprint = "chrome",
-                                                psiphon = "off",
-                                                tor = "off",
-                                                selectedNodeLabel = "Aether TCP/443 ($ep)"
-                                            )
-                                        )
-                                    }
-                                )
-                            )
-                        }
-                    }
-
-                    // 4a) Chained Psiphon over Aether H2 (very high success rate when H2 works!)
-                    val bestPsiEdge = cleanIps.firstOrNull() ?: "162.159.198.231:443"
-                    plan.add(
-                        RescueCandidate(
-                            id = "psiphon_chain",
-                            title = "مسیر زنجیره‌ای Aether + Psiphon",
-                            detail = "$bestPsiEdge → Psiphon (Auto)",
-                            maxWaitSec = 28,
-                            apply = {
-                                val cur = AetherConfig.load(this@MainActivity)
-                                AetherConfig.save(
-                                    this@MainActivity,
-                                    cur.copy(
-                                        activeEngine = "aether",
-                                        protocol = "masque",
-                                        transport = "h2",
-                                        peer = bestPsiEdge,
-                                        sni = "cloudflareaccess.com",
-                                        fragment = false,
-                                        ech = false,
-                                        fingerprint = "chrome",
-                                        psiphon = "chain",
-                                        psiphonMode = "auto",
-                                        region = "",
-                                        tor = "off",
-                                        selectedNodeLabel = "Aether + Psiphon Chain (Auto-Rescue)"
-                                    )
-                                )
-                            }
-                        )
-                    )
-
-                    // 4b) Standalone Psiphon (auto mode, any region, 30s timeout)
-                    plan.add(
-                        RescueCandidate(
-                            id = "psiphon_only",
-                            title = "مسیر مستقل Psiphon",
-                            detail = "Psiphon Only (Auto / بدون کلودفلر)",
-                            maxWaitSec = 30,
-                            apply = {
-                                val cur = AetherConfig.load(this@MainActivity)
-                                AetherConfig.save(
-                                    this@MainActivity,
-                                    cur.copy(
-                                        activeEngine = "aether",
-                                        psiphon = "only",
-                                        psiphonMode = "auto",
-                                        region = "",
-                                        tor = "off",
-                                        ech = false,
-                                        selectedNodeLabel = "Psiphon Standalone (Auto-Rescue)"
-                                    )
-                                )
-                            }
-                        )
-                    )
-
-                    // 5) Last-Resort Layer 4: Tor
-                    if (cfg.layer4TorPtSurvival) {
-                        plan.add(
-                            RescueCandidate(
-                                id = "layer4_tor",
-                                title = "لایه ۴: شبکه Tor",
-                                detail = "خط آخر بقا (مسیر مستقیم/پل)",
-                                maxWaitSec = 40,
-                                apply = {
-                                    val cur = AetherConfig.load(this@MainActivity)
-                                    AetherConfig.save(
-                                        this@MainActivity,
-                                        cur.copy(
-                                            activeEngine = "aether",
-                                            psiphon = "off",
-                                            tor = "only",
-                                            selectedNodeLabel = "Tor Survival (Auto-Rescue)"
-                                        )
-                                    )
-                                }
-                            )
-                        )
-                    }
-
-                    plan.forEach { autoRescueOptions[it.id] = it }
-
-                    val total = plan.size
-                    val workingList = mutableListOf<JSONObject>()
-
-                    fun buildWorkingArray(): org.json.JSONArray {
-                        val arr = org.json.JSONArray()
-                        workingList.sortedBy { it.optInt("pingMs", 99999) }.forEach { arr.put(it) }
-                        return arr
-                    }
-
-                    for ((idx, step) in plan.withIndex()) {
-                        if (!autoRescueRunning.get()) break
-                        step.apply()
-                        emitJsEvent(
-                            "auto_rescue_progress",
-                            JSONObject()
-                                .put("step", idx + 1)
-                                .put("total", total)
-                                .put("stageName", step.title)
-                                .put("detail", step.detail)
-                                .put("working", buildWorkingArray())
-                                .put("message", "⏳ تست روش ${idx + 1} از $total: ${step.title} (${step.detail}) — پیدا شده: ${workingList.size}")
-                        )
-                        VpnStateStore.appendLog("[Auto-Rescue] تست روش ${idx + 1}/$total: ${step.title} — ${step.detail}")
-
-                        runOnUiThread {
-                            val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
-                                ZirgozarVpnService.ACTION_RECONNECT
-                            } else {
-                                ZirgozarVpnService.ACTION_START
-                            }
-                            ContextCompat.startForegroundService(
-                                this@MainActivity,
-                                Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = act }
-                            )
-                        }
-
-                        var latencyMs = -1
-                        for (sec in 1..step.maxWaitSec) {
-                            if (!autoRescueRunning.get()) break
-                            try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
-                            if (sec >= 3) {
-                                val probeMs = EndpointScanner.probeSocksLatencyMs(ZirgozarVpnService.liveSocksPort, 4000)
-                                if (probeMs > 0) {
-                                    latencyMs = probeMs
-                                    break
-                                }
-                            }
-                        }
-
-                        if (!autoRescueRunning.get()) break
-
-                        if (latencyMs > 0) {
-                            val item = JSONObject()
-                                .put("id", step.id)
-                                .put("title", step.title)
-                                .put("detail", step.detail)
-                                .put("pingMs", latencyMs)
-                            workingList.add(item)
-                            VpnStateStore.appendLog("[Auto-Rescue] ✅ تایید شد: ${step.title} (${step.detail}) — ${latencyMs}ms")
-                            emitJsEvent(
-                                "auto_rescue_progress",
-                                JSONObject()
-                                    .put("step", idx + 1)
-                                    .put("total", total)
-                                    .put("stageName", step.title)
-                                    .put("detail", step.detail)
-                                    .put("working", buildWorkingArray())
-                                    .put("message", "✅ روش ${step.title} تایید شد (${latencyMs}ms) — ادامه تست برای یافتن گزینه‌های بیشتر...")
-                            )
-                        } else {
-                            VpnStateStore.appendLog("[Auto-Rescue] ❌ ${step.title} پاسخ نداد؛ رفتن به روش بعدی...")
-                        }
-                    }
-
-                    // Only emit final summary if user did not already click a working method mid-scan
-                    if (autoRescueRunning.get()) {
-                        // Stop temporary test tunnel so user explicitly clicks their chosen method
-                        runOnUiThread {
-                            try {
-                                startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
-                                    action = ZirgozarVpnService.ACTION_STOP
-                                })
-                            } catch (_: Throwable) {}
-                        }
-
-                        val finalArr = buildWorkingArray()
-                        if (finalArr.length() > 0) {
-                            emitJsEvent(
-                                "auto_rescue_done",
-                                JSONObject()
-                                    .put("ok", true)
-                                    .put("working", finalArr)
-                                    .put("message", "✅ تست پایان یافت! ${finalArr.length()} روش فعال پیدا شد — روی هرکدام کلیک کنید تا وصل شود:")
-                            )
-                        } else {
-                            emitJsEvent(
-                                "auto_rescue_done",
-                                JSONObject()
-                                    .put("ok", false)
-                                    .put("working", finalArr)
-                                    .put("message", "هیچ‌کدام از $total روش در این لحظه پاسخ ندادند. اینترنت پایه گوشی را بررسی کرده و دوباره امتحان کنید.")
-                            )
-                        }
-                    }
-                } catch (t: Throwable) {
-                    emitJsEvent(
-                        "auto_rescue_done",
-                        JSONObject().put("ok", false).put("message", "خطا در جستجوی خودکار: ${t.message ?: "نامشخص"}")
-                    )
-                } finally {
-                    autoRescueRunning.set(false)
+            // Stop active VPN once so headless probes measure the real underlying ISP directly
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    try {
+                        startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_STOP
+                        })
+                    } catch (_: Throwable) {}
                 }
             }
+            AutoRescueEngine.startRescue(
+                context = this@MainActivity,
+                onProgress = { obj -> emitJsEvent("auto_rescue_progress", obj) },
+                onDone = { obj -> emitJsEvent("auto_rescue_done", obj) }
+            )
         }
 
         @JavascriptInterface
@@ -1115,6 +834,7 @@ class MainActivity : AppCompatActivity() {
             AetherConfigForge.stopForge()
             return try {
                 AetherConfig.save(this@MainActivity, res.config)
+                IspWinnerCache.recordWinner(this@MainActivity, "forge", IspTuner.detectAndRecommend(this@MainActivity).ispKey, forgeId)
                 VpnStateStore.appendLog("[Aether-Forge] اتصال به کانفیگ انتخابی: ${res.title} (${res.endpoint}) — ${res.pingMs}ms")
                 runOnUiThread {
                     val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
@@ -1219,7 +939,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveAutoRescueToSubs(optionId: String): String {
-            val cand = autoRescueOptions[optionId]
+            val cand = AutoRescueEngine.getCandidate(optionId)
                 ?: return JSONObject().put("ok", false).put("message", "این روش دیگر در لیست موجود نیست؛ دوباره تست بگیرید.").toString()
             if (optionId.startsWith("sub_")) {
                 return JSONObject().put("ok", true).put("message", "این سرور از قبل در لیست اشتراک‌ها موجود است ✅").toString()
