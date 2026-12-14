@@ -146,6 +146,24 @@ window.__onAndroidEvent = function(event, data) {
       'این فایل بکاپ با AES-256-GCM محافظت شده است. رمز عبور را وارد کنید:',
       (pwd) => { if (pwd && window.ZirgozarAndroid) ZirgozarAndroid.decryptAndImportBackup(pwd); }
     );
+  } else if (event === 'emergency_mirrors_done') {
+    const b = document.getElementById('emergencyMirrorBtn');
+    if (b) { b.disabled = false; b.textContent = '🆘 دریافت سرور اضطراری'; }
+    try {
+      const r = JSON.parse(payload || '{}');
+      showToast(r.message || 'به‌روزرسانی آینه‌ها انجام شد.');
+      if (r.ok && r.added > 0) loadSubs();
+    } catch (e) {}
+  } else if (event === 'quality_eval_done') {
+    try {
+      const q = JSON.parse(payload || '{}');
+      const qb = document.getElementById('qualityBadge');
+      if (qb) {
+        const msTxt = q.pingMs > 0 ? ' (' + q.pingMs + ' ms)' : '';
+        qb.textContent = (q.label || 'سنجش انجام شد') + msTxt;
+        qb.style.borderColor = q.tier === 'excellent' ? 'rgba(16,185,129,0.6)' : (q.tier === 'good' ? 'rgba(56,189,248,0.5)' : 'rgba(244,63,94,0.5)');
+      }
+    } catch (e) {}
   } else if (event === 'speed_done') {
     const b = document.getElementById('speedBtn');
     if (b) { b.disabled = false; b.innerHTML = '<span>🚀</span><span>تست سرعت</span>'; }
@@ -346,6 +364,8 @@ function getFormPayload() {
     smartSleep: document.getElementById('smartSleep').checked,
     ultraEcoAuto: document.getElementById('ultraEcoAuto').checked,
     pureSingleCore: document.getElementById('pureSingleCore').checked,
+    smartWaterfall: document.getElementById('smartWaterfall').checked,
+    ispAutoTune: document.getElementById('ispAutoTune').checked,
     uiMode: document.body.classList.contains('simple-mode') ? 'simple' : 'pro',
     appLang: (window.SoomaliI18n ? window.SoomaliI18n.getLang() : 'fa'),
     ghostDetector: document.getElementById('ghostDetector').checked,
@@ -384,6 +404,9 @@ function applyConfigToUi(cfg) {
   document.getElementById('smartSleep').checked = cfg.smartSleep !== false;
   document.getElementById('ultraEcoAuto').checked = cfg.ultraEcoAuto !== false;
   document.getElementById('pureSingleCore').checked = !!cfg.pureSingleCore;
+  document.getElementById('smartWaterfall').checked = cfg.smartWaterfall !== false;
+  document.getElementById('ispAutoTune').checked = cfg.ispAutoTune !== false;
+  refreshIspHint();
   applyUiMode(cfg.uiMode === 'simple' ? 'simple' : 'pro');
   if (window.SoomaliI18n) window.SoomaliI18n.apply(cfg.appLang === 'en' ? 'en' : 'fa');
   document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
@@ -1320,11 +1343,16 @@ function pollStatus() {
       exitBox.style.display = 'none';
     }
     const lanBox = document.getElementById('lanBanner');
+    const lanWrap = document.getElementById('lanBoxWrap');
     if (st.lanProxyInfo) {
+      if (lanWrap) lanWrap.style.display = 'flex';
       lanBox.style.display = 'block';
       lanBox.textContent = 'Hotspot Proxy -> ' + st.lanProxyInfo;
+      window._lastLanProxy = st.lanProxyInfo;
     } else {
+      if (lanWrap) lanWrap.style.display = 'none';
       lanBox.style.display = 'none';
+      window._lastLanProxy = '';
     }
 
     if (st.lastPingMs && st.lastPingMs > 0) document.getElementById('pingBadge').textContent = st.lastPingMs + ' ms';
@@ -1373,4 +1401,70 @@ function toggleAppLang() {
   window.SoomaliI18n.apply(next);
   saveForm(false);
   showToast(next === 'en' ? 'Language switched to English 🌐' : 'زبان برنامه به فارسی تغییر یافت 🌐');
+}
+
+function triggerSmartWaterfall() {
+  if (!window.ZirgozarAndroid) return;
+  const raw = ZirgozarAndroid.smartWaterfallConnect();
+  if (raw) {
+    try {
+      const res = JSON.parse(raw);
+      if (res.config) applyConfigToUi(JSON.parse(res.config));
+      showToast('🪄 اتصال جادویی: ' + (res.stageName || '') + ' — ' + (res.detail || ''));
+    } catch (e) {}
+  }
+}
+
+function refreshIspHint() {
+  if (!window.ZirgozarAndroid || !ZirgozarAndroid.getIspTuningInfo) return;
+  try {
+    const isp = JSON.parse(ZirgozarAndroid.getIspTuningInfo() || '{}');
+    const el = document.getElementById('ispTuneHint');
+    if (el && isp.displayName) {
+      el.textContent = 'اپراتور فعلی: ' + isp.displayName + ' • Fragment ' + isp.fragmentLength + ' • MTU ' + isp.mtu;
+    }
+  } catch (e) {}
+}
+
+function runEmergencyMirrors() {
+  if (!window.ZirgozarAndroid) return;
+  const b = document.getElementById('emergencyMirrorBtn');
+  if (b) { b.disabled = true; b.textContent = '⏳ در حال دریافت...'; }
+  ZirgozarAndroid.fetchEmergencyMirrors();
+}
+
+function runRealQualityCheck() {
+  if (!window.ZirgozarAndroid) return;
+  const qb = document.getElementById('qualityBadge');
+  if (qb) qb.textContent = '⏳ در حال سنجش AI و یوتیوب...';
+  ZirgozarAndroid.evaluateRealQuality();
+}
+
+function openHotspotQr() {
+  const info = window._lastLanProxy || '';
+  if (!info) { showToast('ابتدا هات‌اسپات پروکسی را فعال و متصل کنید.'); return; }
+  if (typeof showQrModal === 'function') {
+    showQrModal('📡 اشتراک‌گذاری هات‌اسپات امن', info);
+  } else {
+    ZirgozarAndroid.copyText(info);
+    showToast('آدرس پروکسی هات‌اسپات کپی شد: ' + info);
+  }
+}
+
+function openWindowsSyncQr() {
+  if (!window.ZirgozarAndroid) return;
+  openPwdModal(
+    '💻 همگام‌سازی آنی گوشی ↔ ویندوز (AES-256-GCM)',
+    'یک رمز عبور برای بسته همگام‌سازی ویندوز وارد کنید (یا خالی بگذارید):',
+    (pwd) => {
+      const bundle = ZirgozarAndroid.generateWindowsSyncBundle(pwd || '');
+      if (!bundle) { showToast('خطا در ساخت بسته همگام‌سازی.'); return; }
+      ZirgozarAndroid.copyText(bundle);
+      if (bundle.length <= 1600 && typeof showQrModal === 'function') {
+        showQrModal('💻 QR همگام‌سازی ویندوز', bundle);
+      } else {
+        showToast('بسته همگام‌سازی رمزنگاری‌شده ویندوز در کلیپ‌بورد کپی شد ✅');
+      }
+    }
+  );
 }

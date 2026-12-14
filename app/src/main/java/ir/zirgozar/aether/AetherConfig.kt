@@ -58,7 +58,9 @@ data class AetherConfig(
     val zeroTraceDisconnect: Boolean = false,
     val pureSingleCore: Boolean = false,
     val uiMode: String = "pro",
-    val appLang: String = "fa"
+    val appLang: String = "fa",
+    val smartWaterfall: Boolean = true,
+    val ispAutoTune: Boolean = true
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -115,6 +117,8 @@ data class AetherConfig(
             put("pureSingleCore", pureSingleCore)
             put("uiMode", uiMode)
             put("appLang", appLang)
+            put("smartWaterfall", smartWaterfall)
+            put("ispAutoTune", ispAutoTune)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -315,7 +319,9 @@ data class AetherConfig(
                 zeroTraceDisconnect = sp.getBoolean("zeroTraceDisconnect", false),
                 pureSingleCore = sp.getBoolean("pureSingleCore", false),
                 uiMode = sp.getString("uiMode", "pro") ?: "pro",
-                appLang = sp.getString("appLang", "fa") ?: "fa"
+                appLang = sp.getString("appLang", "fa") ?: "fa",
+                smartWaterfall = sp.getBoolean("smartWaterfall", true),
+                ispAutoTune = sp.getBoolean("ispAutoTune", true)
             )
         }
 
@@ -374,6 +380,8 @@ data class AetherConfig(
                 .putBoolean("pureSingleCore", cfg.pureSingleCore)
                 .putString("uiMode", cfg.uiMode)
                 .putString("appLang", cfg.appLang)
+                .putBoolean("smartWaterfall", cfg.smartWaterfall)
+                .putBoolean("ispAutoTune", cfg.ispAutoTune)
                 .apply()
         }
 
@@ -432,7 +440,9 @@ data class AetherConfig(
                 zeroTraceDisconnect = j.optBoolean("zeroTraceDisconnect", false),
                 pureSingleCore = j.optBoolean("pureSingleCore", false),
                 uiMode = j.optString("uiMode", "pro").let { if (it == "simple") "simple" else "pro" },
-                appLang = j.optString("appLang", "fa").let { if (it == "en") "en" else "fa" }
+                appLang = j.optString("appLang", "fa").let { if (it == "en") "en" else "fa" },
+                smartWaterfall = j.optBoolean("smartWaterfall", true),
+                ispAutoTune = j.optBoolean("ispAutoTune", true)
             )
         }
 

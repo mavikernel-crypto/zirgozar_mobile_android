@@ -117,4 +117,29 @@ class ZirgozarUnitTest {
         assertEquals("simple", restored.uiMode)
         assertEquals("en", restored.appLang)
     }
+
+    @Test
+    fun testIspTunerProfiles() {
+        val mci = IspTuner.profileForOperatorName("IR-MCI")
+        assertEquals("mci", mci.ispKey)
+        assertEquals("10-30", mci.fragmentLength)
+
+        val irancell = IspTuner.profileForOperatorName("MTN Irancell")
+        assertEquals("irancell", irancell.ispKey)
+        assertEquals("20-50", irancell.fragmentLength)
+
+        val shatel = IspTuner.profileForOperatorName("Shatel Mobile")
+        assertEquals("shatel", shatel.ispKey)
+        assertEquals(1320, shatel.mtu)
+    }
+
+    @Test
+    fun testV13ConfigFieldsRoundTrip() {
+        val cfg = AetherConfig(smartWaterfall = true, ispAutoTune = false, uiMode = "simple", appLang = "en")
+        val restored = AetherConfig.fromJson(cfg.toJson())
+        assertTrue(restored.smartWaterfall)
+        assertFalse(restored.ispAutoTune)
+        assertEquals("simple", restored.uiMode)
+        assertEquals("en", restored.appLang)
+    }
 }

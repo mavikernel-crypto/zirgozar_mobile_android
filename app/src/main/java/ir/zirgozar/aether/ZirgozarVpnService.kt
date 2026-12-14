@@ -184,6 +184,10 @@ class ZirgozarVpnService : VpnService() {
                     VpnStateStore.appendLog("[Profile] پروفایل هوشمند «$switchedNet» به صورت خودکار اعمال شد.")
                 }
                 val cfg = AetherConfig.load(this)
+                if (cfg.ispAutoTune) {
+                    val isp = IspTuner.detectAndRecommend(this)
+                    VpnStateStore.appendLog("[ISP-Tune] اپراتور شناسایی شد: ${isp.displayName} (Fragment=${isp.fragmentLength}, MTU=${isp.mtu})")
+                }
                 val stateDir = File(filesDir, "aether_state").apply { mkdirs() }
                 val geoDir = TrafficManager.getGeoDir(this)
 

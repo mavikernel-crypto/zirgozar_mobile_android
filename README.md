@@ -2,7 +2,7 @@
 
 <img src="app/src/main/assets/logo.png" width="136" height="136" alt="Soomali Icon" />
 
-# 🛡️ Soomali (v12.6 Sovereign)
+# 🛡️ Soomali (v13.0 Apex)
 
 > **الهام گرفته از پروژه زیرگذر (Inspired by the Zirgozar project)**
 
@@ -85,7 +85,7 @@ Soomali به‌طور اختصاصی برای **خنک ماندن گوشی و ک
 ## 📥 دانلود و نصب
 
 1. به بخش **[Releases](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)** همین مخزن بروید.
-2. آخرین فایل APK منتشرشده (`Zirgozar-Mobile-Soomali-v12.6-Sovereign-APKs`) را دانلود و روی گوشی اندروید ۱۰ به بالا نصب کنید.
+2. آخرین فایل APK منتشرشده (`Zirgozar-Mobile-Soomali-v13.0-Apex-APKs`) را دانلود و روی گوشی اندروید ۱۰ به بالا نصب کنید.
 3. برای آپدیت‌های بعدی، کافی است از داخل خود برنامه وارد تب **هسته‌ها** شوید و روی **«بررسی نسخه جدید»** بزنید تا آپدیت به‌صورت خودکار داخل برنامه دانلود و نصب شود.
 
 ---

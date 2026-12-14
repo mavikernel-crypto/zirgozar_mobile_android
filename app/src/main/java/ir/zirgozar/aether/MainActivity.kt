@@ -315,6 +315,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchVpnService() {
+        val curCfg = AetherConfig.load(this)
+        if (curCfg.uiMode == "simple" && curCfg.smartWaterfall) {
+            val dec = SmartWaterfallManager.selectBestTarget(this, 1)
+            VpnStateStore.appendLog("[Waterfall] اتصال یک‌کلیک جادویی (مرحله ${dec.stage}): ${dec.stageName} — ${dec.detail}")
+        }
         val intent = Intent(this, ZirgozarVpnService::class.java).apply { action = ZirgozarVpnService.ACTION_START }
         ContextCompat.startForegroundService(this, intent)
     }
@@ -629,6 +634,63 @@ class MainActivity : AppCompatActivity() {
             bgExecutor.execute {
                 val res = SecurityDiagnostics.runNetworkDiagnosticsLab(host)
                 emitJsEvent("net_lab_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun smartWaterfallConnect(): String {
+            val dec = SmartWaterfallManager.selectBestTarget(this@MainActivity, 1)
+            VpnStateStore.appendLog("[Waterfall] انتخاب هوشمند مرحله ${dec.stage}: ${dec.stageName} (${dec.detail})")
+            runOnUiThread {
+                val action = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                    ZirgozarVpnService.ACTION_RECONNECT
+                } else {
+                    ZirgozarVpnService.ACTION_START
+                }
+                ContextCompat.startForegroundService(
+                    this@MainActivity,
+                    Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { this.action = action }
+                )
+            }
+            return org.json.JSONObject()
+                .put("stage", dec.stage)
+                .put("stageName", dec.stageName)
+                .put("detail", dec.detail)
+                .put("config", AetherConfig.load(this@MainActivity).toJson())
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun getIspTuningInfo(): String {
+            return IspTuner.toJson(IspTuner.detectAndRecommend(this@MainActivity))
+        }
+
+        @JavascriptInterface
+        fun fetchEmergencyMirrors() {
+            bgExecutor.execute {
+                val res = EmergencyMirrorManager.refreshEmergencyPool(this@MainActivity)
+                emitJsEvent("emergency_mirrors_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun evaluateRealQuality() {
+            bgExecutor.execute {
+                val res = QualityEvaluator.evaluate(ZirgozarVpnService.XRAY_SOCKS_PORT)
+                emitJsEvent("quality_eval_done", res)
+            }
+        }
+
+        @JavascriptInterface
+        fun generateWindowsSyncBundle(password: String): String {
+            return try {
+                if (password.isNotBlank()) {
+                    BackupManager.exportEncryptedJson(this@MainActivity, password)
+                } else {
+                    BackupManager.exportAllJson(this@MainActivity)
+                }
+            } catch (_: Throwable) {
+                ""
             }
         }
 

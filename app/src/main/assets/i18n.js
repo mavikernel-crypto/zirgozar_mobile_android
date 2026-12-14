@@ -58,7 +58,12 @@
     'انصراف': 'Cancel',
     'بستن': 'Close',
     'شما (IR)': 'You (IR)',
-    'آزاد': 'Open Web'
+    'آزاد': 'Open Web',
+    '✨ سنجش کیفیت واقعی': '✨ Real Quality Check',
+    '🪄 اتصال هوشمند خودکار': '🪄 Smart Auto-Connect',
+    '🆘 دریافت سرور اضطراری': '🆘 Emergency Mirrors',
+    '💻 همگام‌سازی ویندوز (QR)': '💻 Windows Sync (QR)',
+    '📡 QR هات‌اسپات': '📡 Hotspot QR'
   };
 
   const PH_MAP = {

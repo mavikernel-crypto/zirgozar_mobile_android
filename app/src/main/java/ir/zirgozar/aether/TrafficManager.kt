@@ -966,6 +966,12 @@ object TrafficManager {
                 "xhttp", "splithttp" -> put("xhttpSettings", JSONObject().apply {
                     put("path", path)
                     put("host", hostHeader)
+                    val xMode = q["mode"]?.trim().orEmpty()
+                    if (xMode.isNotBlank()) put("mode", xMode)
+                    val xExtra = q["extra"]?.trim().orEmpty()
+                    if (xExtra.startsWith("{")) {
+                        try { put("extra", JSONObject(xExtra)) } catch (_: Throwable) {}
+                    }
                 })
             }
             if (fm.trim().startsWith("{")) {
