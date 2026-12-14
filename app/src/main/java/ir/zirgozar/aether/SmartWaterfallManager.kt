@@ -13,6 +13,7 @@ object SmartWaterfallManager {
 
     fun selectBestTarget(context: Context, minStage: Int = 1): WaterfallDecision {
         val activeNodes = SubscriptionManager.loadActiveNodes(context)
+        val cur = AetherConfig.load(context)
 
         // Stage 1: Pinned servers (lowest positive ping first)
         if (minStage <= 1) {
@@ -36,22 +37,53 @@ object SmartWaterfallManager {
             }
         }
 
-        // Stage 3: Aether (MASQUE / WARP)
-        val cur = AetherConfig.load(context)
-        if (minStage <= 3) {
+        // Stage 3 (Layer 2): Personal Cloudflare Worker / Pages XHTTP + Auto Clean IP
+        if (minStage <= 3 && cur.layer2WorkerXhttp && cur.workerXhttpLink.isNotBlank()) {
+            val cleanIp = EndpointScanner.getWarmPool(context).firstOrNull() ?: "162.159.198.231:443"
+            val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(cur.workerXhttpLink, cleanIp)
+            AetherConfig.save(
+                context,
+                cur.copy(
+                    activeEngine = "xray",
+                    customNodeLink = injected,
+                    selectedNodeLabel = "Worker XHTTP (${SurvivalLayersManager.extractHostOnly(cleanIp)})"
+                )
+            )
+            return WaterfallDecision(3, "لایه ۲: Worker XHTTP", "xray", "IP تمیز: ${SurvivalLayersManager.extractHostOnly(cleanIp)}")
+        }
+
+        // Stage 4 (Layer 1): Aether MASQUE H2 (TCP/443) + Offline Clean IP Pool
+        if (minStage <= 4 && cur.layer1AetherTcpCleanIp) {
+            val cleanIp = cur.peer.ifBlank { EndpointScanner.getWarmPool(context).firstOrNull() ?: "162.159.198.231:443" }
+            AetherConfig.save(
+                context,
+                cur.copy(
+                    activeEngine = "aether",
+                    protocol = "masque",
+                    transport = "h2",
+                    peer = cleanIp,
+                    psiphon = "off",
+                    tor = "off",
+                    selectedNodeLabel = "Aether TCP/443 ($cleanIp)"
+                )
+            )
+            return WaterfallDecision(4, "لایه ۱: Aether TCP/443", "aether", "اندپوینت آفلاین: $cleanIp")
+        }
+
+        // Stage 5 (Layer 4): Tor WebTunnel/Snowflake via liblyrebird.so OR Psiphon fallback
+        if (cur.layer4TorPtSurvival) {
             AetherConfig.save(
                 context,
                 cur.copy(
                     activeEngine = "aether",
                     psiphon = "off",
-                    tor = "off",
-                    selectedNodeLabel = "Aether (Smart Waterfall)"
+                    tor = "only",
+                    selectedNodeLabel = "Tor Survival (Snowflake/WebTunnel)"
                 )
             )
-            return WaterfallDecision(3, "Aether (MASQUE/WARP)", "aether", "تونل مستقیم Aether")
+            return WaterfallDecision(5, "لایه ۴: Tor WebTunnel/Snowflake", "aether", "خط آخر بقا (liblyrebird.so)")
         }
 
-        // Stage 4: Aether + Psiphon/Tor fallback
         AetherConfig.save(
             context,
             cur.copy(
@@ -61,6 +93,6 @@ object SmartWaterfallManager {
                 selectedNodeLabel = "Aether + Psiphon (Waterfall)"
             )
         )
-        return WaterfallDecision(4, "Psiphon / Tor", "aether", "مسیر اضطراری Psiphon")
+        return WaterfallDecision(5, "Psiphon Fallback", "aether", "مسیر اضطراری Psiphon")
     }
 }

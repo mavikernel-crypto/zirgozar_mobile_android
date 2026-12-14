@@ -60,7 +60,12 @@ data class AetherConfig(
     val uiMode: String = "pro",
     val appLang: String = "fa",
     val smartWaterfall: Boolean = true,
-    val ispAutoTune: Boolean = true
+    val ispAutoTune: Boolean = true,
+    val layer1AetherTcpCleanIp: Boolean = true,
+    val layer2WorkerXhttp: Boolean = true,
+    val workerXhttpLink: String = "",
+    val layer3AltCdnMirror: Boolean = true,
+    val layer4TorPtSurvival: Boolean = true
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -119,6 +124,11 @@ data class AetherConfig(
             put("appLang", appLang)
             put("smartWaterfall", smartWaterfall)
             put("ispAutoTune", ispAutoTune)
+            put("layer1AetherTcpCleanIp", layer1AetherTcpCleanIp)
+            put("layer2WorkerXhttp", layer2WorkerXhttp)
+            put("workerXhttpLink", workerXhttpLink)
+            put("layer3AltCdnMirror", layer3AltCdnMirror)
+            put("layer4TorPtSurvival", layer4TorPtSurvival)
             put("shareLink", toShareLink())
         }.toString()
     }
@@ -185,7 +195,7 @@ data class AetherConfig(
             else -> { cmd.add("--protocol"); cmd.add("masque") }
         }
         if (protocol in listOf("masque", "wg-over-masque", "mim")) {
-            if (transport == "h2") cmd.add("--h2") else cmd.add("--h3")
+            if (transport == "h2" || layer1AetherTcpCleanIp) cmd.add("--h2") else cmd.add("--h3")
         }
         val validNoize = when (protocol) {
             "wg", "gool" -> if (noize in listOf("light", "balanced", "aggressive", "off")) noize else "balanced"
@@ -226,7 +236,8 @@ data class AetherConfig(
         }
         if (effTor != "off") {
             if (lyrebirdBin != null && lyrebirdBin.exists()) { cmd.add("--tor-pt"); cmd.add(lyrebirdBin.absolutePath) }
-            val bridgeLines = torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            val customBridges = torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            val bridgeLines = if (customBridges.isNotEmpty()) customBridges else if (layer4TorPtSurvival) SurvivalLayersManager.DEFAULT_TOR_PT_BRIDGES else emptyList()
             if (bridgeLines.isNotEmpty()) {
                 cmd.add("--tor-bridges")
                 for (b in bridgeLines) {
@@ -321,7 +332,12 @@ data class AetherConfig(
                 uiMode = sp.getString("uiMode", "pro") ?: "pro",
                 appLang = sp.getString("appLang", "fa") ?: "fa",
                 smartWaterfall = sp.getBoolean("smartWaterfall", true),
-                ispAutoTune = sp.getBoolean("ispAutoTune", true)
+                ispAutoTune = sp.getBoolean("ispAutoTune", true),
+                layer1AetherTcpCleanIp = sp.getBoolean("layer1AetherTcpCleanIp", true),
+                layer2WorkerXhttp = sp.getBoolean("layer2WorkerXhttp", true),
+                workerXhttpLink = sp.getString("workerXhttpLink", "") ?: "",
+                layer3AltCdnMirror = sp.getBoolean("layer3AltCdnMirror", true),
+                layer4TorPtSurvival = sp.getBoolean("layer4TorPtSurvival", true)
             )
         }
 
@@ -382,6 +398,11 @@ data class AetherConfig(
                 .putString("appLang", cfg.appLang)
                 .putBoolean("smartWaterfall", cfg.smartWaterfall)
                 .putBoolean("ispAutoTune", cfg.ispAutoTune)
+                .putBoolean("layer1AetherTcpCleanIp", cfg.layer1AetherTcpCleanIp)
+                .putBoolean("layer2WorkerXhttp", cfg.layer2WorkerXhttp)
+                .putString("workerXhttpLink", cfg.workerXhttpLink)
+                .putBoolean("layer3AltCdnMirror", cfg.layer3AltCdnMirror)
+                .putBoolean("layer4TorPtSurvival", cfg.layer4TorPtSurvival)
                 .apply()
         }
 
@@ -442,7 +463,12 @@ data class AetherConfig(
                 uiMode = j.optString("uiMode", "pro").let { if (it == "simple") "simple" else "pro" },
                 appLang = j.optString("appLang", "fa").let { if (it == "en") "en" else "fa" },
                 smartWaterfall = j.optBoolean("smartWaterfall", true),
-                ispAutoTune = j.optBoolean("ispAutoTune", true)
+                ispAutoTune = j.optBoolean("ispAutoTune", true),
+                layer1AetherTcpCleanIp = j.optBoolean("layer1AetherTcpCleanIp", true),
+                layer2WorkerXhttp = j.optBoolean("layer2WorkerXhttp", true),
+                workerXhttpLink = j.optString("workerXhttpLink", "").trim(),
+                layer3AltCdnMirror = j.optBoolean("layer3AltCdnMirror", true),
+                layer4TorPtSurvival = j.optBoolean("layer4TorPtSurvival", true)
             )
         }
 

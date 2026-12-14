@@ -183,10 +183,18 @@ class ZirgozarVpnService : VpnService() {
                 if (switchedNet != null) {
                     VpnStateStore.appendLog("[Profile] پروفایل هوشمند «$switchedNet» به صورت خودکار اعمال شد.")
                 }
-                val cfg = AetherConfig.load(this)
+                var cfg = AetherConfig.load(this)
                 if (cfg.ispAutoTune) {
                     val isp = IspTuner.detectAndRecommend(this)
                     VpnStateStore.appendLog("[ISP-Tune] اپراتور شناسایی شد: ${isp.displayName} (Fragment=${isp.fragmentLength}, MTU=${isp.mtu})")
+                }
+                if (cfg.layer1AetherTcpCleanIp && cfg.activeEngine == "aether" && cfg.tor == "off" && cfg.psiphon != "only") {
+                    val offlineEp = cfg.peer.ifBlank { EndpointScanner.getWarmPool(this).firstOrNull() ?: "162.159.198.231:443" }
+                    cfg = cfg.copy(transport = "h2", peer = offlineEp)
+                    VpnStateStore.appendLog("[Layer-1] حالت بقای Aether TCP/443 (H2) با IP تمیز آفلاین فعال شد: $offlineEp")
+                }
+                if (cfg.layer4TorPtSurvival && cfg.activeEngine == "aether" && cfg.tor != "off") {
+                    VpnStateStore.appendLog("[Layer-4] تونل بقای Tor (Snowflake / WebTunnel) با هسته liblyrebird.so فعال است.")
                 }
                 val stateDir = File(filesDir, "aether_state").apply { mkdirs() }
                 val geoDir = TrafficManager.getGeoDir(this)

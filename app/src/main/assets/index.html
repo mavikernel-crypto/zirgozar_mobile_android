@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Soomali — v13.0 Apex</title>
+<title>Soomali — v13.1 Survival</title>
 <script src="qr.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,7 +17,7 @@
       <div class="logo-ring"><img src="logo.png" alt="Soomali"></div>
       <div>
         <h1>Soomali</h1>
-        <span>v13.0 Apex • 5-Core Smart Engine</span>
+        <span>v13.1 Survival • 4-Layer Free Net</span>
       </div>
     </div>
     <div class="header-tools">
@@ -501,6 +501,34 @@
         <button type="button" id="emergencyMirrorBtn" class="btn" style="border-color:rgba(244,63,94,0.4);color:#fda4af;" onclick="runEmergencyMirrors()">🆘 دریافت سرور اضطراری</button>
         <button type="button" class="btn" style="border-color:rgba(56,189,248,0.4);color:#7dd3fc;" onclick="openWindowsSyncQr()">💻 همگام‌سازی ویندوز (QR)</button>
       </div>
+      <div style="margin-top:10px;padding:10px 11px;background:rgba(7,11,20,0.62);border:1px solid rgba(56,189,248,0.28);border-radius:14px;">
+        <div style="font-size:12px;font-weight:800;color:#7dd3fc;margin-bottom:6px;">🛡️ معماری ۴لایه اینترنت رایگان (شرایط اختلال شدید)</div>
+
+        <div class="switch-row" style="padding:5px 0;">
+          <div class="switch-info"><span>1️⃣ لایه ۱: Aether TCP/443 + ۵ IP تمیز آفلاین</span><small>اجبار HTTP/2 روی TCP/443 (عبور از بلاک UDP) با استخر آفلاین کلودفلر</small></div>
+          <label class="switch"><input id="layer1AetherTcpCleanIp" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+        </div>
+
+        <div class="switch-row" style="padding:5px 0;">
+          <div class="switch-info"><span>2️⃣ لایه ۲: نود رایگان شخصی Cloudflare Workers (XHTTP)</span><small>جایگذاری خودکار IP تمیز کلودفلر روی لینک VLESS/Trojan شخصی شما</small></div>
+          <label class="switch"><input id="layer2WorkerXhttp" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+        </div>
+        <div style="display:flex;gap:6px;margin:4px 0 6px 0;">
+          <input id="workerXhttpLink" type="text" class="ltr" style="flex:1;font-size:11px;" placeholder="vless://uuid@my.workers.dev:443?type=xhttp&security=tls" onchange="saveForm(false)">
+          <button type="button" class="btn" style="flex:0 0 auto;padding:6px 10px;font-size:11px;border-color:rgba(16,185,129,0.45);color:#6ee7b7;" onclick="connectLayer2Worker()">⚡ اتصال</button>
+        </div>
+
+        <div class="switch-row" style="padding:5px 0;">
+          <div class="switch-info"><span>3️⃣ لایه ۳: آینه‌های CDN جایگزین (Fastly / Gcore)</span><small>دریافت سرور اضطراری از CDNهای غیرکلودفلر هنگام اختلال شدید</small></div>
+          <label class="switch"><input id="layer3AltCdnMirror" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+        </div>
+
+        <div class="switch-row" style="padding:5px 0;">
+          <div class="switch-info"><span>4️⃣ لایه ۴: خط آخر بقاء — Tor WebTunnel / Snowflake</span><small>استفاده از liblyrebird.so بدون باینری جدید (کاملاً امن برای Play Protect)</small></div>
+          <label class="switch"><input id="layer4TorPtSurvival" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
+        </div>
+        <button type="button" class="btn" style="width:100%;margin-top:5px;padding:7px;font-size:11.5px;border-color:rgba(168,85,247,0.45);color:#d8b4fe;background:rgba(168,85,247,0.12);" onclick="connectLayer4Tor()">🧅 اتصال خط آخر (Tor WebTunnel / Snowflake)</button>
+      </div>
       <div class="switch-row">
         <div class="switch-info"><span>👻 تشخیص هوشمند اتصال شبح (Ghost Detector)</span><small>اتصال مجدد خودکار در صورت ارسال بدون دریافت به مدت ۱۰ ثانیه</small></div>
         <label class="switch"><input id="ghostDetector" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
@@ -816,7 +844,7 @@
     </div>
 
     <div class="card" style="text-align:center;">
-      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — Soomali v13.0 Apex • الهام گرفته از پروژه زیرگذر</div>
+      <div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:4px;">زیرگذر موبایل — Soomali v13.1 Survival • الهام گرفته از پروژه زیرگذر</div>
       <div style="font-size:12px;color:var(--cyan);font-weight:700;margin-bottom:6px;">طراحی، توسعه و بهینه‌سازی توسط: maviamin</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.6;">
         ۵ هسته یکپارچه (Aether • Xray • Patterniha • sing-box • Mihomo) • ویجت صفحه اصلی • تفکیک ترافیک ایران • بدون ردیاب

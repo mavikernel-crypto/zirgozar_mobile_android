@@ -45,7 +45,7 @@ object QualityEvaluator {
                 connectTimeout = 5000
                 readTimeout = 5000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Soomali/13.0")
+                setRequestProperty("User-Agent", "Soomali/13.1")
             }
             val code = conn.responseCode
             conn.disconnect()

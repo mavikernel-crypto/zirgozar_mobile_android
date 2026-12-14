@@ -142,4 +142,31 @@ class ZirgozarUnitTest {
         assertEquals("simple", restored.uiMode)
         assertEquals("en", restored.appLang)
     }
+
+    @Test
+    fun testSurvivalWorkerCleanIpInjection() {
+        val raw = "vless://11111111-2222-3333-4444-555555555555@my-node.workers.dev:443?type=xhttp&security=tls&path=/ws#MyNode"
+        val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(raw, "188.114.96.1:443")
+        assertTrue(injected.contains("@188.114.96.1:443?"))
+        assertTrue(injected.contains("sni=my-node.workers.dev"))
+        assertTrue(injected.contains("host=my-node.workers.dev"))
+        assertTrue(injected.contains("type=xhttp"))
+    }
+
+    @Test
+    fun testFourSurvivalLayersConfigRoundTrip() {
+        val cfg = AetherConfig(
+            layer1AetherTcpCleanIp = false,
+            layer2WorkerXhttp = true,
+            workerXhttpLink = "vless://id@test.workers.dev:443?type=xhttp",
+            layer3AltCdnMirror = false,
+            layer4TorPtSurvival = true
+        )
+        val restored = AetherConfig.fromJson(cfg.toJson())
+        assertFalse(restored.layer1AetherTcpCleanIp)
+        assertTrue(restored.layer2WorkerXhttp)
+        assertEquals("vless://id@test.workers.dev:443?type=xhttp", restored.workerXhttpLink)
+        assertFalse(restored.layer3AltCdnMirror)
+        assertTrue(restored.layer4TorPtSurvival)
+    }
 }

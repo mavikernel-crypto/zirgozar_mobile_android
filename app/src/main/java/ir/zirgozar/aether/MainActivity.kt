@@ -668,9 +668,77 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun fetchEmergencyMirrors() {
             bgExecutor.execute {
-                val res = EmergencyMirrorManager.refreshEmergencyPool(this@MainActivity)
+                val useAlt = AetherConfig.load(this@MainActivity).layer3AltCdnMirror
+                val res = EmergencyMirrorManager.refreshEmergencyPool(this@MainActivity, useAlt)
                 emitJsEvent("emergency_mirrors_done", JSONObject(res))
             }
+        }
+
+        @JavascriptInterface
+        fun connectWorkerXhttpLayer(): String {
+            val cur = AetherConfig.load(this@MainActivity)
+            if (!cur.layer2WorkerXhttp) {
+                return org.json.JSONObject().put("ok", false).put("message", "ابتدا کلید لایه ۲ (Worker XHTTP) را فعال کنید.").toString()
+            }
+            if (cur.workerXhttpLink.isBlank()) {
+                return org.json.JSONObject().put("ok", false).put("message", "لطفاً ابتدا لینک VLESS/Trojan کلودفلر Worker خود را وارد کنید.").toString()
+            }
+            val cleanEp = EndpointScanner.getWarmPool(this@MainActivity).firstOrNull() ?: "162.159.198.231:443"
+            val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(cur.workerXhttpLink, cleanEp)
+            val updated = cur.copy(
+                activeEngine = "xray",
+                customNodeLink = injected,
+                selectedNodeLabel = "Worker XHTTP (${SurvivalLayersManager.extractHostOnly(cleanEp)})"
+            )
+            AetherConfig.save(this@MainActivity, updated)
+            VpnStateStore.appendLog("[Layer-2] جایگذاری خودکار IP تمیز (${SurvivalLayersManager.extractHostOnly(cleanEp)}) روی نود شخصی کلودفلر انجام شد.")
+            runOnUiThread {
+                val action = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                    ZirgozarVpnService.ACTION_RECONNECT
+                } else {
+                    ZirgozarVpnService.ACTION_START
+                }
+                ContextCompat.startForegroundService(
+                    this@MainActivity,
+                    Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { this.action = action }
+                )
+            }
+            return org.json.JSONObject()
+                .put("ok", true)
+                .put("cleanIp", SurvivalLayersManager.extractHostOnly(cleanEp))
+                .put("config", updated.toJson())
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun connectTorSurvivalLayer(): String {
+            val cur = AetherConfig.load(this@MainActivity)
+            if (!cur.layer4TorPtSurvival) {
+                return org.json.JSONObject().put("ok", false).put("message", "ابتدا کلید لایه ۴ (Tor WebTunnel/Snowflake) را فعال کنید.").toString()
+            }
+            val updated = cur.copy(
+                activeEngine = "aether",
+                psiphon = "off",
+                tor = "only",
+                selectedNodeLabel = "Tor Survival (Snowflake/WebTunnel)"
+            )
+            AetherConfig.save(this@MainActivity, updated)
+            VpnStateStore.appendLog("[Layer-4] فعال‌سازی خط آخر بقا: Tor Snowflake/WebTunnel با liblyrebird.so...")
+            runOnUiThread {
+                val action = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                    ZirgozarVpnService.ACTION_RECONNECT
+                } else {
+                    ZirgozarVpnService.ACTION_START
+                }
+                ContextCompat.startForegroundService(
+                    this@MainActivity,
+                    Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { this.action = action }
+                )
+            }
+            return org.json.JSONObject()
+                .put("ok", true)
+                .put("config", updated.toJson())
+                .toString()
         }
 
         @JavascriptInterface

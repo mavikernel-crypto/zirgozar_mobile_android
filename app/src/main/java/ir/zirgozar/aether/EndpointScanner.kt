@@ -184,24 +184,20 @@ object EndpointScanner {
     }
 
     private const val WARM_PREFS = "zirgozar_warm_pool_v12"
-    private val DEFAULT_WARM_ENDPOINTS = listOf(
-        "162.159.198.231:443",
-        "162.159.198.175:443",
-        "162.159.198.227:443"
-    )
+    private val DEFAULT_WARM_ENDPOINTS = SurvivalLayersManager.OFFLINE_CLEAN_IPS
 
     fun getWarmPool(context: Context): List<String> {
         val sp = context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
         val raw = sp.getString("pool", "") ?: ""
         val list = raw.split(",").map { it.trim() }.filter { it.contains(":") }
-        return if (list.isEmpty()) DEFAULT_WARM_ENDPOINTS else list.take(3)
+        return if (list.isEmpty()) DEFAULT_WARM_ENDPOINTS else list.take(5)
     }
 
     fun recordWarmEndpoint(context: Context, endpoint: String) {
         val ep = endpoint.trim()
         if (!ep.contains(":") || ep.startsWith("127.")) return
         val cur = getWarmPool(context).filter { it != ep }
-        val updated = (listOf(ep) + cur).take(3)
+        val updated = (listOf(ep) + cur).take(5)
         context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
             .edit().putString("pool", updated.joinToString(",")).apply()
     }

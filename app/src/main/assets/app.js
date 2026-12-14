@@ -366,6 +366,11 @@ function getFormPayload() {
     pureSingleCore: document.getElementById('pureSingleCore').checked,
     smartWaterfall: document.getElementById('smartWaterfall').checked,
     ispAutoTune: document.getElementById('ispAutoTune').checked,
+    layer1AetherTcpCleanIp: document.getElementById('layer1AetherTcpCleanIp').checked,
+    layer2WorkerXhttp: document.getElementById('layer2WorkerXhttp').checked,
+    workerXhttpLink: (document.getElementById('workerXhttpLink').value || '').trim(),
+    layer3AltCdnMirror: document.getElementById('layer3AltCdnMirror').checked,
+    layer4TorPtSurvival: document.getElementById('layer4TorPtSurvival').checked,
     uiMode: document.body.classList.contains('simple-mode') ? 'simple' : 'pro',
     appLang: (window.SoomaliI18n ? window.SoomaliI18n.getLang() : 'fa'),
     ghostDetector: document.getElementById('ghostDetector').checked,
@@ -406,6 +411,11 @@ function applyConfigToUi(cfg) {
   document.getElementById('pureSingleCore').checked = !!cfg.pureSingleCore;
   document.getElementById('smartWaterfall').checked = cfg.smartWaterfall !== false;
   document.getElementById('ispAutoTune').checked = cfg.ispAutoTune !== false;
+  document.getElementById('layer1AetherTcpCleanIp').checked = cfg.layer1AetherTcpCleanIp !== false;
+  document.getElementById('layer2WorkerXhttp').checked = cfg.layer2WorkerXhttp !== false;
+  document.getElementById('workerXhttpLink').value = cfg.workerXhttpLink || '';
+  document.getElementById('layer3AltCdnMirror').checked = cfg.layer3AltCdnMirror !== false;
+  document.getElementById('layer4TorPtSurvival').checked = cfg.layer4TorPtSurvival !== false;
   refreshIspHint();
   applyUiMode(cfg.uiMode === 'simple' ? 'simple' : 'pro');
   if (window.SoomaliI18n) window.SoomaliI18n.apply(cfg.appLang === 'en' ? 'en' : 'fa');
@@ -1467,4 +1477,32 @@ function openWindowsSyncQr() {
       }
     }
   );
+}
+
+function connectLayer2Worker() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const raw = ZirgozarAndroid.connectWorkerXhttpLayer();
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (!r.ok) { showToast(r.message || 'خطا در اتصال لایه ۲'); return; }
+      if (r.config) applyConfigToUi(JSON.parse(r.config));
+      showToast('⚡ لایه ۲ فعال شد — IP تمیز ' + (r.cleanIp || '') + ' روی Worker شما ست شد.');
+    } catch (e) {}
+  }
+}
+
+function connectLayer4Tor() {
+  if (!window.ZirgozarAndroid) return;
+  saveForm(false);
+  const raw = ZirgozarAndroid.connectTorSurvivalLayer();
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (!r.ok) { showToast(r.message || 'خطا در اتصال لایه ۴'); return; }
+      if (r.config) applyConfigToUi(JSON.parse(r.config));
+      showToast('🧅 لایه ۴ فعال شد — در حال اتصال از طریق Tor Snowflake / WebTunnel...');
+    } catch (e) {}
+  }
 }

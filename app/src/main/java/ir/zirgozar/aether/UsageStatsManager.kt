@@ -129,7 +129,7 @@ object UsageStatsManager {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Soomali/13.0")
+                setRequestProperty("User-Agent", "Soomali/13.1")
             }
             if (conn.responseCode in 200..299) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -153,7 +153,7 @@ object UsageStatsManager {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Soomali/13.0")
+                setRequestProperty("User-Agent", "Soomali/13.1")
             }
             if (conn.responseCode !in 200..299) {
                 conn.disconnect()

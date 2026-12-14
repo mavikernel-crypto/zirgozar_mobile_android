@@ -63,7 +63,13 @@
     '🪄 اتصال هوشمند خودکار': '🪄 Smart Auto-Connect',
     '🆘 دریافت سرور اضطراری': '🆘 Emergency Mirrors',
     '💻 همگام‌سازی ویندوز (QR)': '💻 Windows Sync (QR)',
-    '📡 QR هات‌اسپات': '📡 Hotspot QR'
+    '📡 QR هات‌اسپات': '📡 Hotspot QR',
+    '🛡️ معماری ۴لایه اینترنت رایگان (شرایط اختلال شدید)': '🛡️ 4-Layer Free Internet Survival Architecture',
+    '1️⃣ لایه ۱: Aether TCP/443 + ۵ IP تمیز آفلاین': '1️⃣ Layer 1: Aether TCP/443 + 5 Offline Clean IPs',
+    '2️⃣ لایه ۲: نود رایگان شخصی Cloudflare Workers (XHTTP)': '2️⃣ Layer 2: Personal Cloudflare Worker (XHTTP)',
+    '3️⃣ لایه ۳: آینه‌های CDN جایگزین (Fastly / Gcore)': '3️⃣ Layer 3: Alt-CDN Mirrors (Fastly / Gcore)',
+    '4️⃣ لایه ۴: خط آخر بقاء — Tor WebTunnel / Snowflake': '4️⃣ Layer 4: Last-Resort Tor WebTunnel / Snowflake',
+    '🧅 اتصال خط آخر (Tor WebTunnel / Snowflake)': '🧅 Connect Last-Resort Tor (WebTunnel/Snowflake)'
   };
 
   const PH_MAP = {
