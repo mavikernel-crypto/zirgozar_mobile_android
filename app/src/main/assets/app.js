@@ -199,6 +199,30 @@ window.__onAndroidEvent = function(event, data) {
       try { applyConfigToUi(JSON.parse(data.config)); } catch (e) {}
     }
     showToast((data && data.message) ? data.message : 'تست خودکار پایان یافت.');
+  } else if (event === 'aether_forge_progress') {
+    const stEl = document.getElementById('aetherForgeStatus');
+    if (stEl) {
+      stEl.style.display = 'block';
+      stEl.style.color = '#7dd3fc';
+      stEl.textContent = (data && data.message) ? data.message : '⏳ در حال ساخت و تست کانفیگ‌های اتر...';
+    }
+    if (data && Array.isArray(data.results)) {
+      renderAetherForgeResults(data.results);
+    }
+  } else if (event === 'aether_forge_done') {
+    window._aetherForgeActive = false;
+    const btn = document.getElementById('aetherForgeBtn');
+    if (btn) btn.textContent = '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)';
+    const stEl = document.getElementById('aetherForgeStatus');
+    if (stEl) {
+      stEl.style.display = 'block';
+      stEl.style.color = (data && data.ok) ? '#6ee7b7' : '#fda4af';
+      stEl.textContent = (data && data.message) ? data.message : 'ساخت کانفیگ پایان یافت.';
+    }
+    if (data && Array.isArray(data.results)) {
+      renderAetherForgeResults(data.results);
+    }
+    showToast((data && data.message) ? data.message : 'کانفیگ‌ساز اتر پایان یافت.');
   } else if (event === 'emergency_mirrors_done') {
     const b = document.getElementById('emergencyMirrorBtn');
     if (b) { b.disabled = false; b.textContent = '🆘 دریافت سرور اضطراری'; }
@@ -1650,4 +1674,100 @@ function toggleAutoRescue() {
     stEl.textContent = '⏳ در حال تست تمام روش‌ها (با پروب واقعی Remote-DNS)...';
   }
   ZirgozarAndroid.startAutoRescue();
+}
+
+function renderAetherForgeResults(items) {
+  const box = document.getElementById('aetherForgeResults');
+  if (!box) return;
+  if (!items || !items.length) {
+    box.style.display = 'none';
+    box.replaceChildren();
+    return;
+  }
+  box.style.display = 'flex';
+  const cards = items.map((it, idx) => {
+    const pingTxt = it.pingMs > 0 ? (it.pingMs + ' ms') : 'فعال';
+    const rankBadge = idx === 0 ? '🏆 سریع‌ترین' : ('#' + (idx + 1));
+    const connectBtn = mkEl('button', {
+      type: 'button',
+      cls: 'btn',
+      css: 'padding:5px 10px;font-size:11px;font-weight:800;color:#fff;border-color:rgba(16,185,129,0.65);background:rgba(16,185,129,0.32);',
+      text: '⚡ اتصال'
+    });
+    connectBtn.onclick = () => connectForgedAether(it.id);
+
+    const copyBtn = mkEl('button', {
+      type: 'button',
+      cls: 'btn',
+      css: 'padding:5px 8px;font-size:10.5px;color:#cbd5e1;border-color:rgba(148,163,184,0.35);background:rgba(15,23,42,0.55);',
+      text: '📋 کپی'
+    });
+    copyBtn.onclick = () => {
+      if (it.shareLink && window.ZirgozarAndroid) {
+        ZirgozarAndroid.copyText(it.shareLink);
+        showToast('لینک کانفیگ اتر کپی شد ✅');
+      }
+    };
+
+    return mkEl('div', {
+      css: 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;border:1px solid rgba(56,189,248,0.4);background:rgba(15,23,42,0.72);text-align:right;'
+    },
+      mkEl('div', { css: 'min-width:0;flex:1;' },
+        mkEl('div', { css: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' },
+          mkEl('span', { css: 'font-size:10px;font-weight:800;color:#fde68a;background:rgba(245,158,11,0.2);padding:1px 6px;border-radius:6px;', text: rankBadge }),
+          mkEl('span', { css: 'font-size:12px;font-weight:800;color:#6ee7b7;', text: it.title || '' })
+        ),
+        mkEl('div', { css: 'font-size:10px;color:#cbd5e1;margin-top:3px;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', text: it.subtitle || '' })
+      ),
+      mkEl('div', { css: 'display:flex;align-items:center;gap:5px;flex-shrink:0;' },
+        mkEl('span', { css: 'font-size:10.5px;font-weight:700;color:#fcd34d;direction:ltr;', text: pingTxt }),
+        copyBtn,
+        connectBtn
+      )
+    );
+  });
+  box.replaceChildren(...cards);
+}
+
+function connectForgedAether(forgeId) {
+  if (!window.ZirgozarAndroid) return;
+  window._aetherForgeActive = false;
+  const btn = document.getElementById('aetherForgeBtn');
+  if (btn) btn.textContent = '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)';
+  const raw = ZirgozarAndroid.connectForgedAetherConfig(forgeId);
+  if (raw) {
+    try {
+      const r = JSON.parse(raw);
+      if (r.config) applyConfigToUi(JSON.parse(r.config));
+      const stEl = document.getElementById('aetherForgeStatus');
+      if (stEl) {
+        stEl.style.display = 'block';
+        stEl.style.color = r.ok ? '#6ee7b7' : '#fda4af';
+        stEl.textContent = r.message || '';
+      }
+      showToast(r.message || 'در حال اتصال...');
+    } catch (e) {}
+  }
+}
+
+function toggleAetherForge() {
+  if (!window.ZirgozarAndroid) return;
+  const btn = document.getElementById('aetherForgeBtn');
+  const stEl = document.getElementById('aetherForgeStatus');
+  const resBox = document.getElementById('aetherForgeResults');
+  if (window._aetherForgeActive) {
+    window._aetherForgeActive = false;
+    ZirgozarAndroid.stopAetherForge();
+    if (btn) btn.textContent = '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)';
+    return;
+  }
+  window._aetherForgeActive = true;
+  if (btn) btn.textContent = '⏹️ توقف کانفیگ‌ساز اتر...';
+  if (resBox) { resBox.style.display = 'none'; resBox.replaceChildren(); }
+  if (stEl) {
+    stEl.style.display = 'block';
+    stEl.style.color = '#7dd3fc';
+    stEl.textContent = '⏳ در حال شناسایی اپراتور و ساخت بهترین کانفیگ‌های اتر...';
+  }
+  ZirgozarAndroid.startAetherForge();
 }

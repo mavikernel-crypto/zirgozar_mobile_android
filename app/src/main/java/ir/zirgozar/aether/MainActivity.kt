@@ -281,6 +281,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         autoFindAiRunning.set(false)
         autoRescueRunning.set(false)
+        AetherConfigForge.stopForge()
         try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
         try { webView.destroy() } catch (_: Throwable) {}
         super.onDestroy()
@@ -1040,6 +1041,61 @@ class MainActivity : AppCompatActivity() {
                 } finally {
                     autoRescueRunning.set(false)
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopAetherForge() {
+            AetherConfigForge.stopForge()
+            emitJsEvent("aether_forge_done", JSONObject().put("ok", false).put("stopped", true).put("message", "ساخت خودکار کانفیگ اتر متوقف شد."))
+        }
+
+        @JavascriptInterface
+        fun startAetherForge() {
+            // Stop active VPN first so Aether Forge measures the real underlying ISP directly
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    try {
+                        startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_STOP
+                        })
+                    } catch (_: Throwable) {}
+                }
+            }
+            AetherConfigForge.startForge(
+                context = this@MainActivity,
+                onProgress = { obj -> emitJsEvent("aether_forge_progress", obj) },
+                onDone = { obj -> emitJsEvent("aether_forge_done", obj) }
+            )
+        }
+
+        @JavascriptInterface
+        fun connectForgedAetherConfig(forgeId: String): String {
+            val res = AetherConfigForge.getForgedResult(forgeId)
+                ?: return JSONObject().put("ok", false).put("message", "این کانفیگ در حافظه موقت نیست؛ دوباره کانفیگ‌ساز را اجرا کنید.").toString()
+            AetherConfigForge.stopForge()
+            return try {
+                AetherConfig.save(this@MainActivity, res.config)
+                VpnStateStore.appendLog("[Aether-Forge] اتصال به کانفیگ انتخابی: ${res.title} (${res.endpoint}) — ${res.pingMs}ms")
+                runOnUiThread {
+                    val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                        ZirgozarVpnService.ACTION_RECONNECT
+                    } else {
+                        ZirgozarVpnService.ACTION_START
+                    }
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = act }
+                    )
+                }
+                JSONObject()
+                    .put("ok", true)
+                    .put("title", res.title)
+                    .put("config", res.config.toJson())
+                    .put("message", "✅ در حال اتصال به ${res.title} (${res.pingMs} ms)...")
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("message", "خطا در اتصال: ${t.message ?: "نامشخص"}").toString()
             }
         }
 
