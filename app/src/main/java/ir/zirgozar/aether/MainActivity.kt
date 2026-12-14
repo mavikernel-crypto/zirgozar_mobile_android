@@ -757,32 +757,160 @@ class MainActivity : AppCompatActivity() {
             bgExecutor.execute {
                 try {
                     val cfg = AetherConfig.load(this@MainActivity)
-                    val stages = mutableListOf<Pair<Int, String>>()
-                    val nodes = SubscriptionManager.loadActiveNodes(this@MainActivity)
-                    if (nodes.any { it.pinned }) stages.add(1 to "سرور پین‌شده")
-                    if (nodes.any { !it.pinned }) stages.add(2 to "سریع‌ترین نود اشتراک")
-                    if (cfg.layer2WorkerXhttp && cfg.workerXhttpLink.isNotBlank()) stages.add(3 to "لایه ۲: Worker XHTTP")
-                    if (cfg.layer1AetherTcpCleanIp) stages.add(4 to "لایه ۱: Aether TCP/443 + IP تمیز")
-                    stages.add(5 to if (cfg.layer4TorPtSurvival) "لایه ۴: Tor WebTunnel / Snowflake" else "مسیر اضطراری Psiphon")
+                    val activeNodes = SubscriptionManager.loadActiveNodes(this@MainActivity)
 
-                    val total = stages.size
+                    // Build dynamic rescue plan:
+                    // 1) Up to 3 top subscription nodes (pinned first, then lowest positive ping)
+                    // 2) Layer 2: Personal Cloudflare Worker XHTTP (if enabled & link set)
+                    // 3) Layer 1: All 5 Clean Cloudflare IPs on Aether MASQUE H2 (TCP/443)
+                    // 4) Fast Fallback: Psiphon (Aether + Psiphon auto)
+                    // 5) Last-Resort Layer 4: Tor WebTunnel / Snowflake (liblyrebird.so, 55s timeout)
+                    data class RescueStep(
+                        val title: String,
+                        val detail: String,
+                        val maxWaitSec: Int,
+                        val apply: () -> Unit
+                    )
+
+                    val plan = mutableListOf<RescueStep>()
+
+                    // 1) Top 3 subscription servers
+                    val rankedNodes = activeNodes.sortedWith(
+                        compareByDescending<ProxyNode> { it.pinned }
+                            .thenBy { it.pingMs <= 0 }
+                            .thenBy { if (it.pingMs <= 0) Int.MAX_VALUE else it.pingMs }
+                    ).take(3)
+                    rankedNodes.forEachIndexed { idx, node ->
+                        val tag = if (node.pinned) "پین‌شده" else "سرور برتر ${idx + 1}"
+                        plan.add(
+                            RescueStep(
+                                title = "اشتراک ($tag)",
+                                detail = node.name,
+                                maxWaitSec = 11,
+                                apply = { SubscriptionManager.activateNode(this@MainActivity, node.id) }
+                            )
+                        )
+                    }
+
+                    // 2) Layer 2: Personal Worker XHTTP
+                    val cleanIps = (EndpointScanner.getWarmPool(this@MainActivity) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
+                        .map { it.trim() }
+                        .filter { it.contains(":") }
+                        .distinct()
+                        .take(5)
+
+                    if (cfg.layer2WorkerXhttp && cfg.workerXhttpLink.isNotBlank()) {
+                        val firstClean = cleanIps.firstOrNull() ?: "162.159.198.231:443"
+                        val injected = SurvivalLayersManager.injectCleanIpIntoWorkerLink(cfg.workerXhttpLink, firstClean)
+                        plan.add(
+                            RescueStep(
+                                title = "لایه ۲: Worker XHTTP",
+                                detail = "IP تمیز ${SurvivalLayersManager.extractHostOnly(firstClean)}",
+                                maxWaitSec = 12,
+                                apply = {
+                                    val cur = AetherConfig.load(this@MainActivity)
+                                    AetherConfig.save(
+                                        this@MainActivity,
+                                        cur.copy(
+                                            activeEngine = "xray",
+                                            customNodeLink = injected,
+                                            selectedNodeLabel = "Worker XHTTP (${SurvivalLayersManager.extractHostOnly(firstClean)})"
+                                        )
+                                    )
+                                }
+                            )
+                        )
+                    }
+
+                    // 3) Layer 1: All 5 Clean Cloudflare IPs on Aether TCP/443 (MASQUE H2)
+                    if (cfg.layer1AetherTcpCleanIp) {
+                        cleanIps.forEachIndexed { idx, ep ->
+                            plan.add(
+                                RescueStep(
+                                    title = "لایه ۱: Aether TCP/443 (IP ${idx + 1}/5)",
+                                    detail = ep,
+                                    maxWaitSec = 10,
+                                    apply = {
+                                        val cur = AetherConfig.load(this@MainActivity)
+                                        AetherConfig.save(
+                                            this@MainActivity,
+                                            cur.copy(
+                                                activeEngine = "aether",
+                                                protocol = "masque",
+                                                transport = "h2",
+                                                peer = ep,
+                                                psiphon = "off",
+                                                tor = "off",
+                                                selectedNodeLabel = "Aether TCP/443 ($ep)"
+                                            )
+                                        )
+                                    }
+                                )
+                            )
+                        }
+                    }
+
+                    // 4) Fast Fallback: Psiphon
+                    plan.add(
+                        RescueStep(
+                            title = "مسیر سریع Psiphon",
+                            detail = "Aether + Psiphon (Auto)",
+                            maxWaitSec = 18,
+                            apply = {
+                                val cur = AetherConfig.load(this@MainActivity)
+                                AetherConfig.save(
+                                    this@MainActivity,
+                                    cur.copy(
+                                        activeEngine = "aether",
+                                        psiphon = "auto",
+                                        tor = "off",
+                                        selectedNodeLabel = "Aether + Psiphon (Auto-Rescue)"
+                                    )
+                                )
+                            }
+                        )
+                    )
+
+                    // 5) Last-Resort Layer 4: Tor WebTunnel / Snowflake (liblyrebird.so)
+                    if (cfg.layer4TorPtSurvival) {
+                        plan.add(
+                            RescueStep(
+                                title = "لایه ۴: Tor WebTunnel / Snowflake",
+                                detail = "خط آخر بقا (تا ۵۵ ثانیه)",
+                                maxWaitSec = 55,
+                                apply = {
+                                    val cur = AetherConfig.load(this@MainActivity)
+                                    AetherConfig.save(
+                                        this@MainActivity,
+                                        cur.copy(
+                                            activeEngine = "aether",
+                                            psiphon = "off",
+                                            tor = "only",
+                                            selectedNodeLabel = "Tor Survival (Snowflake/WebTunnel)"
+                                        )
+                                    )
+                                }
+                            )
+                        )
+                    }
+
+                    val total = plan.size
                     var winnerTitle = ""
                     var winnerDetail = ""
 
-                    for ((idx, pair) in stages.withIndex()) {
+                    for ((idx, step) in plan.withIndex()) {
                         if (!autoRescueRunning.get()) break
-                        val (stageNum, stageTitle) = pair
-                        val dec = SmartWaterfallManager.selectBestTarget(this@MainActivity, stageNum)
+                        step.apply()
                         emitJsEvent(
                             "auto_rescue_progress",
                             JSONObject()
                                 .put("step", idx + 1)
                                 .put("total", total)
-                                .put("stageName", stageTitle)
-                                .put("detail", dec.detail)
-                                .put("message", "⏳ تست روش ${idx + 1} از $total: $stageTitle (${dec.detail})...")
+                                .put("stageName", step.title)
+                                .put("detail", step.detail)
+                                .put("message", "⏳ تست روش ${idx + 1} از $total: ${step.title} (${step.detail})...")
                         )
-                        VpnStateStore.appendLog("[Auto-Rescue] تست روش ${idx + 1}/$total: $stageTitle — ${dec.detail}")
+                        VpnStateStore.appendLog("[Auto-Rescue] تست روش ${idx + 1}/$total: ${step.title} — ${step.detail}")
 
                         runOnUiThread {
                             val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
@@ -796,9 +924,8 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
 
-                        val maxWaitSec = if (stageNum == 5 && cfg.layer4TorPtSurvival) 28 else 12
                         var connectedOk = false
-                        for (sec in 1..maxWaitSec) {
+                        for (sec in 1..step.maxWaitSec) {
                             if (!autoRescueRunning.get()) break
                             try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
                             if (sec >= 3 && EndpointScanner.verifySocksConnectivity(ZirgozarVpnService.XRAY_SOCKS_PORT)) {
@@ -808,12 +935,12 @@ class MainActivity : AppCompatActivity() {
                         }
 
                         if (connectedOk) {
-                            winnerTitle = stageTitle
-                            winnerDetail = dec.detail
-                            VpnStateStore.appendLog("[Auto-Rescue] ✅ مسیر باز پیدا شد: $stageTitle ($winnerDetail)")
+                            winnerTitle = step.title
+                            winnerDetail = step.detail
+                            VpnStateStore.appendLog("[Auto-Rescue] ✅ مسیر باز پیدا شد: ${step.title} (${step.detail})")
                             break
                         } else {
-                            VpnStateStore.appendLog("[Auto-Rescue] ❌ روش $stageTitle پاسخ نداد؛ رفتن به روش بعدی...")
+                            VpnStateStore.appendLog("[Auto-Rescue] ❌ ${step.title} پاسخ نداد؛ رفتن به روش بعدی...")
                         }
                     }
 
@@ -832,7 +959,7 @@ class MainActivity : AppCompatActivity() {
                             "auto_rescue_done",
                             JSONObject()
                                 .put("ok", false)
-                                .put("message", "هیچ‌کدام از روش‌ها در این لحظه پاسخ ندادند. اینترنت پایه گوشی را بررسی کرده و دوباره امتحان کنید.")
+                                .put("message", "هیچ‌کدام از $total روش در این لحظه پاسخ ندادند. اینترنت پایه گوشی را بررسی کرده و دوباره امتحان کنید.")
                         )
                     }
                 } catch (t: Throwable) {
