@@ -172,6 +172,27 @@ window.__onAndroidEvent = function(event, data) {
       'این فایل بکاپ با AES-256-GCM محافظت شده است. رمز عبور را وارد کنید:',
       (pwd) => { if (pwd && window.ZirgozarAndroid) ZirgozarAndroid.decryptAndImportBackup(pwd); }
     );
+  } else if (event === 'auto_rescue_progress') {
+    const stEl = document.getElementById('autoRescueStatus');
+    if (stEl) {
+      stEl.style.display = 'block';
+      stEl.style.color = '#fcd34d';
+      stEl.textContent = (data && data.message) ? data.message : '⏳ در حال جستجوی مسیر باز...';
+    }
+  } else if (event === 'auto_rescue_done') {
+    window._autoRescueActive = false;
+    const btn = document.getElementById('autoRescueBtn');
+    if (btn) btn.textContent = '🆘 شکارچی خودکار اینترنت آزاد (Auto-Rescue)';
+    const stEl = document.getElementById('autoRescueStatus');
+    if (stEl) {
+      stEl.style.display = 'block';
+      stEl.style.color = (data && data.ok) ? '#6ee7b7' : '#fda4af';
+      stEl.textContent = (data && data.message) ? data.message : 'جستجو پایان یافت.';
+    }
+    if (data && data.config) {
+      try { applyConfigToUi(JSON.parse(data.config)); } catch (e) {}
+    }
+    showToast((data && data.message) ? data.message : 'جستجوی خودکار پایان یافت.');
   } else if (event === 'emergency_mirrors_done') {
     const b = document.getElementById('emergencyMirrorBtn');
     if (b) { b.disabled = false; b.textContent = '🆘 دریافت سرور اضطراری'; }
@@ -1549,4 +1570,24 @@ function connectLayer4Tor() {
       showToast('🧅 لایه ۴ فعال شد — در حال اتصال از طریق Tor Snowflake / WebTunnel...');
     } catch (e) {}
   }
+}
+
+function toggleAutoRescue() {
+  if (!window.ZirgozarAndroid) return;
+  const btn = document.getElementById('autoRescueBtn');
+  const stEl = document.getElementById('autoRescueStatus');
+  if (window._autoRescueActive) {
+    window._autoRescueActive = false;
+    ZirgozarAndroid.stopAutoRescue();
+    if (btn) btn.textContent = '🆘 شکارچی خودکار اینترنت آزاد (Auto-Rescue)';
+    return;
+  }
+  window._autoRescueActive = true;
+  if (btn) btn.textContent = '⏹️ توقف جستجوی خودکار...';
+  if (stEl) {
+    stEl.style.display = 'block';
+    stEl.style.color = '#fcd34d';
+    stEl.textContent = '⏳ در حال شروع تست خودکار تمام روش‌ها...';
+  }
+  ZirgozarAndroid.startAutoRescue();
 }

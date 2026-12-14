@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingBackupPassword: String = ""
     @Volatile private var pendingEncryptedBackupJson: String = ""
     private val autoFindAiRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val autoRescueRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -271,6 +272,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         autoFindAiRunning.set(false)
+        autoRescueRunning.set(false)
         try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
         try { webView.destroy() } catch (_: Throwable) {}
         super.onDestroy()
@@ -739,6 +741,109 @@ class MainActivity : AppCompatActivity() {
                 .put("ok", true)
                 .put("config", updated.toJson())
                 .toString()
+        }
+
+        @JavascriptInterface
+        fun stopAutoRescue() {
+            autoRescueRunning.set(false)
+            emitJsEvent("auto_rescue_done", JSONObject().put("ok", false).put("stopped", true).put("message", "جستجوی خودکار متوقف شد."))
+        }
+
+        @JavascriptInterface
+        fun startAutoRescue() {
+            if (!autoRescueRunning.compareAndSet(false, true)) {
+                return
+            }
+            bgExecutor.execute {
+                try {
+                    val cfg = AetherConfig.load(this@MainActivity)
+                    val stages = mutableListOf<Pair<Int, String>>()
+                    val nodes = SubscriptionManager.loadActiveNodes(this@MainActivity)
+                    if (nodes.any { it.pinned }) stages.add(1 to "سرور پین‌شده")
+                    if (nodes.any { !it.pinned }) stages.add(2 to "سریع‌ترین نود اشتراک")
+                    if (cfg.layer2WorkerXhttp && cfg.workerXhttpLink.isNotBlank()) stages.add(3 to "لایه ۲: Worker XHTTP")
+                    if (cfg.layer1AetherTcpCleanIp) stages.add(4 to "لایه ۱: Aether TCP/443 + IP تمیز")
+                    stages.add(5 to if (cfg.layer4TorPtSurvival) "لایه ۴: Tor WebTunnel / Snowflake" else "مسیر اضطراری Psiphon")
+
+                    val total = stages.size
+                    var winnerTitle = ""
+                    var winnerDetail = ""
+
+                    for ((idx, pair) in stages.withIndex()) {
+                        if (!autoRescueRunning.get()) break
+                        val (stageNum, stageTitle) = pair
+                        val dec = SmartWaterfallManager.selectBestTarget(this@MainActivity, stageNum)
+                        emitJsEvent(
+                            "auto_rescue_progress",
+                            JSONObject()
+                                .put("step", idx + 1)
+                                .put("total", total)
+                                .put("stageName", stageTitle)
+                                .put("detail", dec.detail)
+                                .put("message", "⏳ تست روش ${idx + 1} از $total: $stageTitle (${dec.detail})...")
+                        )
+                        VpnStateStore.appendLog("[Auto-Rescue] تست روش ${idx + 1}/$total: $stageTitle — ${dec.detail}")
+
+                        runOnUiThread {
+                            val act = if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                                ZirgozarVpnService.ACTION_RECONNECT
+                            } else {
+                                ZirgozarVpnService.ACTION_START
+                            }
+                            ContextCompat.startForegroundService(
+                                this@MainActivity,
+                                Intent(this@MainActivity, ZirgozarVpnService::class.java).apply { action = act }
+                            )
+                        }
+
+                        val maxWaitSec = if (stageNum == 5 && cfg.layer4TorPtSurvival) 28 else 12
+                        var connectedOk = false
+                        for (sec in 1..maxWaitSec) {
+                            if (!autoRescueRunning.get()) break
+                            try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
+                            if (sec >= 3 && EndpointScanner.verifySocksConnectivity(ZirgozarVpnService.XRAY_SOCKS_PORT)) {
+                                connectedOk = true
+                                break
+                            }
+                        }
+
+                        if (connectedOk) {
+                            winnerTitle = stageTitle
+                            winnerDetail = dec.detail
+                            VpnStateStore.appendLog("[Auto-Rescue] ✅ مسیر باز پیدا شد: $stageTitle ($winnerDetail)")
+                            break
+                        } else {
+                            VpnStateStore.appendLog("[Auto-Rescue] ❌ روش $stageTitle پاسخ نداد؛ رفتن به روش بعدی...")
+                        }
+                    }
+
+                    if (winnerTitle.isNotEmpty()) {
+                        emitJsEvent(
+                            "auto_rescue_done",
+                            JSONObject()
+                                .put("ok", true)
+                                .put("stageName", winnerTitle)
+                                .put("detail", winnerDetail)
+                                .put("config", AetherConfig.load(this@MainActivity).toJson())
+                                .put("message", "✅ اتصال موفق با: $winnerTitle ($winnerDetail)")
+                        )
+                    } else if (autoRescueRunning.get()) {
+                        emitJsEvent(
+                            "auto_rescue_done",
+                            JSONObject()
+                                .put("ok", false)
+                                .put("message", "هیچ‌کدام از روش‌ها در این لحظه پاسخ ندادند. اینترنت پایه گوشی را بررسی کرده و دوباره امتحان کنید.")
+                        )
+                    }
+                } catch (t: Throwable) {
+                    emitJsEvent(
+                        "auto_rescue_done",
+                        JSONObject().put("ok", false).put("message", "خطا در جستجوی خودکار: ${t.message ?: "نامشخص"}")
+                    )
+                } finally {
+                    autoRescueRunning.set(false)
+                }
+            }
         }
 
         @JavascriptInterface
