@@ -1,4 +1,4 @@
-name: Build & Release Soomali v13.7 Aether Forge (Auto Core-Watcher)
+name: Build & Release Soomali v13.8 WarmPool & Subs (Auto Core-Watcher)
 
 on:
   push:
@@ -227,8 +227,8 @@ jobs:
       - name: Build Signed Release APK
         run: |
           BUILD_NUM=${{ github.run_number }}
-          echo "RELEASE_TAG=v13.7.${BUILD_NUM}" >> $GITHUB_ENV
-          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1370 + BUILD_NUM)) -PversionNameOverride="13.7.${BUILD_NUM}"
+          echo "RELEASE_TAG=v13.8.${BUILD_NUM}" >> $GITHUB_ENV
+          gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1380 + BUILD_NUM)) -PversionNameOverride="13.8.${BUILD_NUM}"
 
       - name: Package ABI-Split & Universal Release APKs
         run: |
@@ -243,7 +243,7 @@ jobs:
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Soomali-v13.7-AetherForge-APKs
+          name: Soomali-v13.8-WarmPoolSubs-APKs
           path: release-apks/*.apk
 
       - name: Publish GitHub Release (for In-App Self-Updater)
@@ -252,7 +252,7 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Soomali ${{ env.RELEASE_TAG }}"
           body: |
-            Soomali v13.7 Aether Forge (Inspired by Zirgozar) by maviamin — 5 Cores + Psiphon/Tor, Smart Waterfall, ISP-Aware Tuning, ABI Splits, True Event-Driven Standby & Play Protect Clean.
+            Soomali v13.8 WarmPool & Subs (Inspired by Zirgozar) by maviamin — 5 Cores + Psiphon/Tor, Smart Waterfall, ISP-Aware Tuning, ABI Splits, True Event-Driven Standby & Play Protect Clean.
             ${{ needs.check_cores.outputs.cores_signature }}
           files: |
             release-apks/Soomali-arm64-v8a.apk
