@@ -1,0 +1,42 @@
+# Pinned upstream artifacts. Every entry is verified with SHA256 before use.
+# To update a core: change URL + SHA256 here in a reviewed pull request.
+# Empty *_URL = not provided; the build records it and does not bundle it.
+
+XRAY_ARM64_URL=https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-android-arm64-v8a.zip
+XRAY_ARM64_SHA256=edcefc25b9b3195b11e18624c8269a969d6aabc39c6298a9a5ab29de15d46f3b
+XRAY_VERSION=v26.11.9
+
+# Upstream publishes no android-armv7 Xray build in this release, so armeabi-v7a is incomplete.
+XRAY_ARMV7_URL=
+XRAY_ARMV7_SHA256=
+
+AETHER_ARM64_URL=https://github.com/CluvexStudio/Aether/releases/download/v2.5.0/aether-android-arm64.tar.gz
+AETHER_ARM64_SHA256=24e5ada7cab528da4c876c6686c3b67f3500a70e4a146139f18a620800c12c5f
+AETHER_ARMV7_URL=https://github.com/CluvexStudio/Aether/releases/download/v2.5.0/aether-android-armv7.tar.gz
+AETHER_ARMV7_SHA256=15b30531c8357da2181f693cd4d5cc99f17db03b1b8c0f1f3493b41e73ea4581
+AETHER_VERSION=v2.5.0
+
+SINGBOX_ARM64_URL=https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-android-arm64.tar.gz
+SINGBOX_ARM64_SHA256=b938e6e136bcf461d0c805a7f97499ee2cb19182df27d8f3af678a4601709b00
+SINGBOX_ARMV7_URL=https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-android-arm.tar.gz
+SINGBOX_ARMV7_SHA256=da0279ff743ce54c5a532bf2e7ca46cdc9ae883c9fa63b7beeb93f2f14aa8b27
+SINGBOX_VERSION=v1.14.9
+
+MIHOMO_ARM64_URL=https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-android-arm64-v8-v1.19.35.gz
+MIHOMO_ARM64_SHA256=e4392f29e9f9858772570c5bac5e5e21d64e8cd7794759c2fdffad17a3201824
+MIHOMO_VERSION=v1.19.35
+
+HEV_AAR_URL=https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel.aar
+HEV_AAR_SHA256=1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34
+HEV_VERSION=2.21.0
+
+# Branch-based URLs are mutable: the checksum makes any upstream change fail the build loudly.
+GEOIP_URL=https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geoip-lite.dat
+GEOIP_SHA256=0c9b1b92914502e4fec3bea6b01122c493994da8c73d4d6bb89355ee5042c3d6
+GEOSITE_URL=https://raw.githubusercontent.com/Chocolate4U/Iran-v2ray-rules/release/geosite-lite.dat
+GEOSITE_SHA256=2d2010e566ffbd9ca28fe9caf79f3225190019dbc912498ae06b18eeee72ec5b
+
+# Not verifiable from this environment (no API access to the release listing). Left unpinned:
+# the build skips it and says so in the release notes until a maintainer pins it.
+PATTERNIHA_ARM64_URL=
+PATTERNIHA_ARM64_SHA256=

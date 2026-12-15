@@ -123,16 +123,10 @@ object SubscriptionManager {
     const val TOP100_SUB_URL = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt"
 
     fun ensureDefaultFreeSubs(context: Context) {
+        // Security policy: third-party subscriptions are never added automatically.
+        // Only mark the one-time migration as done; users add sources explicitly.
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (sp.getBoolean("seeded_free_subs_v9", false)) return
-        val existing = loadSourcesInternal(context)
-        if (existing.none { it.url == PATTERNIHA_SUB_URL }) {
-            existing.add(0, SubSource(PATTERNIHA_SUB_ID, "Patterniha-F (اکانت‌های رایگان پترنیها)", PATTERNIHA_SUB_URL))
-        }
-        if (existing.none { it.url == TOP100_SUB_URL }) {
-            existing.add(SubSource(TOP100_SUB_ID, "Top 100 (سرورهای رایگان زیرگذر)", TOP100_SUB_URL))
-        }
-        saveSources(context, existing)
         sp.edit().putBoolean("seeded_free_subs_v9", true).apply()
     }
 

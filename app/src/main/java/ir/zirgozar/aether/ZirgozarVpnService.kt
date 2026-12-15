@@ -54,6 +54,25 @@ class ZirgozarVpnService : VpnService() {
     private var networkMonitor: NetworkMonitor? = null
 
     companion object {
+        // Ghost detector: at least 64 KB sent with zero received for GHOST_WINDOW_SEC seconds.
+        private const val GHOST_MIN_TX_BYTES = 64L * 1024L
+        private const val GHOST_WINDOW_SEC = 20L
+        // Automatic reconnects (ghost or watchdog) are capped to stop endless churn.
+        private const val AUTO_RECONNECT_MAX = 5
+        private const val AUTO_RECONNECT_WINDOW_MS = 10L * 60L * 1000L
+        private val autoReconnectTimes = ArrayDeque<Long>()
+
+        @Synchronized
+        fun allowAutoReconnect(): Boolean {
+            val now = System.currentTimeMillis()
+            while (autoReconnectTimes.isNotEmpty() && now - autoReconnectTimes.first() > AUTO_RECONNECT_WINDOW_MS) {
+                autoReconnectTimes.removeFirst()
+            }
+            if (autoReconnectTimes.size >= AUTO_RECONNECT_MAX) return false
+            autoReconnectTimes.addLast(now)
+            return true
+        }
+
         const val ACTION_START = "ir.zirgozar.aether.START"
         const val ACTION_STOP = "ir.zirgozar.aether.STOP"
         const val ACTION_RECONNECT = "ir.zirgozar.aether.RECONNECT"
@@ -177,6 +196,7 @@ class ZirgozarVpnService : VpnService() {
 
         workerThread = Thread {
             var triggerFailover = false
+            var capReached = false
             var accRx = 0L
             var accTx = 0L
             try {
@@ -448,13 +468,17 @@ class ZirgozarVpnService : VpnService() {
                                 if (!isScreenOn) idleBytesSinceScreenOff += (dTx + dRx)
                                 // Ghost Connection Detector: TX > 1KB but RX == 0 for 10 consecutive seconds
                                 if (cfg.ghostDetector && isScreenOn && !VpnStateStore.isPaused && !VpnStateStore.isProxyOnly) {
-                                    if (dTx > 1024L && dRx == 0L) {
+                                    if (dTx > GHOST_MIN_TX_BYTES && dRx == 0L) {
                                         ghostSec += stepSec
-                                        if (ghostSec >= 10L) {
+                                        if (ghostSec >= GHOST_WINDOW_SEC) {
                                             ghostSec = 0L
-                                            VpnStateStore.appendLog("[GhostDetector] اتصال شبح شناسایی شد (ارسال بدون دریافت به مدت ۱۰ ثانیه) — اتصال مجدد هوشمند...")
-                                            startService(Intent(this, ZirgozarVpnService::class.java).apply { action = ACTION_RECONNECT })
-                                            break
+                                            if (allowAutoReconnect()) {
+                                                VpnStateStore.appendLog("[GhostDetector] اتصال شبح شناسایی شد — اتصال مجدد هوشمند...")
+                                                triggerFailover = true
+                                                break
+                                            } else {
+                                                VpnStateStore.appendLog("[GhostDetector] سقف اتصال مجدد خودکار پر شده است؛ تا پایان بازه صبر می‌شود.")
+                                            }
                                         }
                                     } else if (dRx > 0L) {
                                         ghostSec = 0L
@@ -493,6 +517,14 @@ class ZirgozarVpnService : VpnService() {
                         lastUsageFlushSec = elapsedSec
                         if (cfg.dailyDataCapMb > 0 && UsageStatsManager.shouldFireDailyCapAlert(this, cfg.dailyDataCapMb)) {
                             sendDataCapAlertNotification(cfg.dailyDataCapMb)
+                        }
+                        if (cfg.capEnforce && cfg.dailyDataCapMb > 0 &&
+                            UsageStatsManager.getTodayTotalBytes(this) >= cfg.dailyDataCapMb.toLong() * 1024L * 1024L
+                        ) {
+                            VpnStateStore.statusMessage = "سقف مصرف روزانه پر شد؛ اتصال قطع شد."
+                            VpnStateStore.appendLog("[DataCap] سقف مصرف روزانه (${cfg.dailyDataCapMb} MB) پر شد؛ اتصال قطع شد.")
+                            capReached = true
+                            break
                         }
                     }
                     // Ultra-Eco Battery Saver check every 60s (zero BroadcastReceiver overhead)
@@ -533,7 +565,10 @@ class ZirgozarVpnService : VpnService() {
                         } else {
                             failStreak++
                             VpnStateStore.appendLog("[Watchdog] هشدار اختلال اتصال ($failStreak/2)...")
-                            if (failStreak >= 2) {
+                            if (failStreak >= 2 && !allowAutoReconnect()) {
+                                VpnStateStore.appendLog("[Watchdog] سقف سوئیچ خودکار پر شده است؛ تا پایان بازه صبر می‌شود.")
+                                failStreak = 0
+                            } else if (failStreak >= 2) {
                                 VpnStateStore.appendLog("[Watchdog] قطع شدن مسیر تایید شد؛ در حال سوئیچ هوشمند خودکار...")
                                 if (cfg.activeEngine == "xray" || cfg.activeEngine == "patterniha" || cfg.activeEngine == "singbox") {
                                     val next = SubscriptionManager.selectNextFailoverNode(this, cfg.customNodeLink)
@@ -553,7 +588,7 @@ class ZirgozarVpnService : VpnService() {
                     }
                 }
 
-                if (!stopping.get() && !triggerFailover) {
+                if (!stopping.get() && !triggerFailover && !capReached) {
                     VpnStateStore.status = "ERROR"
                     VpnStateStore.statusMessage = "اتصال هسته متوقف شد."
                     VpnStateStore.appendLog("[Error] یکی از هسته‌های فعال متوقف شد.")

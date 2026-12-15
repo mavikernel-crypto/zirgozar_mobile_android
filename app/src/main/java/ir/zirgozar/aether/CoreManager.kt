@@ -94,7 +94,14 @@ object CoreManager {
         return arr.toString()
     }
 
+    // Runtime download-and-execute of native cores is disabled: the downloaded binary has no
+    // checksum or signature check. Cores ship inside the APK, pinned in ci/cores.lock.
+    private const val RUNTIME_CORE_UPDATES_ENABLED = false
+
     fun updateCoreFromGithub(context: Context, coreId: String): Pair<Boolean, String> {
+        if (!RUNTIME_CORE_UPDATES_ENABLED) {
+            return Pair(false, "به‌روزرسانی هسته از GitHub در این نسخه غیرفعال است؛ هسته‌های همراه برنامه (تأییدشده با checksum) استفاده می‌شوند.")
+        }
         val spec = CORES.find { it.id == coreId } ?: return Pair(false, "هسته نامعتبر است")
         val arm64 = isArm64()
         val coresDir = getCoresDir(context)
@@ -208,11 +215,11 @@ object CoreManager {
                     read += r
                 }
                 if (header.all { it == 0.toByte() }) break
-                val name = String(header, 0, 100).trim(' ', ' ')
-                val sizeStr = String(header, 124, 12).trim(' ', ' ')
+                val name = String(header, 0, 100).trim('\u0000', ' ')
+                val sizeStr = String(header, 124, 12).trim('\u0000', ' ')
                 val size = sizeStr.toLongOrNull(8) ?: 0L
                 val typeFlag = header[156].toInt().toChar()
-                if ((typeFlag == '0' || typeFlag == ' ') && (name == targetName || name.endsWith("/$targetName"))) {
+                if ((typeFlag == '0' || typeFlag == '\u0000') && (name == targetName || name.endsWith("/$targetName"))) {
                     FileOutputStream(out).use { fos ->
                         var remaining = size
                         val buf = ByteArray(8192)

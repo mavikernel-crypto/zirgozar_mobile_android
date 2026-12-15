@@ -491,6 +491,16 @@
         <label class="switch"><input id="startOnBoot" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
       <div class="switch-row">
+        <div class="switch-info"><span>🕒 اتصال زمان‌بندی‌شده (روزانه)</span><small>در ساعت شروع وصل می‌شود و در ساعت پایان قطع می‌کند. ممکن است چند دقیقه تأخیر داشته باشد (حالت خواب گوشی)</small></div>
+        <label class="switch"><input id="scheduleEnabled" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
+      <div class="field" style="margin-top:6px;margin-bottom:10px;">
+        <label>⏰ ساعت شروع</label>
+        <input id="scheduleStart" type="time" value="08:00" onchange="saveForm(true)">
+        <label>⏰ ساعت پایان</label>
+        <input id="scheduleStop" type="time" value="23:00" onchange="saveForm(true)">
+      </div>
+      <div class="switch-row">
         <div class="switch-info"><span>🤖 مسیریابی ویژه هوش مصنوعی (AI Mode)</span><small>بازگشایی بدون کپچای ChatGPT، Gemini، Claude، Grok و AI Studio</small></div>
         <label class="switch"><input id="aiMode" type="checkbox" checked onchange="saveForm(true)"><span class="slider"></span></label>
       </div>
@@ -678,6 +688,10 @@
         </div>
       </div>
       <div id="usageChart" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:96px;padding:8px 6px 2px 6px;background:rgba(7,11,20,0.55);border:1px solid var(--border);border-radius:14px;"></div>
+      <div class="switch-row">
+        <div class="switch-info"><span>⛔ قطع خودکار در سقف مصرف روزانه</span><small>وقتی مصرف امروز به سقف انتخابی برسد، اتصال قطع می‌شود تا فردا</small></div>
+        <label class="switch"><input id="capEnforce" type="checkbox" onchange="saveForm(true)"><span class="slider"></span></label>
+      </div>
       <div class="field" style="margin-top:10px;margin-bottom:0;">
         <label>🔔 هشدار سقف مصرف روزانه (نوار اعلان)</label>
         <select id="dailyDataCapMb" onchange="saveForm(true)">

@@ -72,12 +72,19 @@
             android:label="Soomali (maviamin)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="ir.zirgozar.aether.WIDGET_TOGGLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/zirgozar_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".WidgetToggleReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".ScheduleReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".ZirgozarBootReceiver"

@@ -395,6 +395,10 @@ object TrafficManager {
             JSONArray().put(JSONObject().put("user", appCfg.lanUser).put("pass", appCfg.lanPass))
         } else null
 
+        if (appCfg.allowLan && !hasLanAuth) {
+            VpnStateStore.appendLog("[LAN] اشتراک‌گذاری بدون نام‌کاربری و رمز غیرفعال شد. ابتدا یوزر و پسورد تنظیم کنید.")
+        }
+
         val inbounds = JSONArray().apply {
             // Localhost SOCKS5 for Android TUN (always noauth on 127.0.0.1)
             put(JSONObject().apply {
@@ -413,7 +417,7 @@ object TrafficManager {
                     put("routeOnly", true)
                 })
             })
-            if (appCfg.allowLan) {
+            if (appCfg.allowLan && hasLanAuth) {
                 put(JSONObject().apply {
                     put("tag", "lan-http-in")
                     put("listen", "0.0.0.0")

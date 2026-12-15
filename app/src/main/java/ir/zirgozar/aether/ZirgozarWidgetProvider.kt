@@ -18,31 +18,6 @@ class ZirgozarWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_WIDGET_TOGGLE) {
-            val st = VpnStateStore.status
-            if (st == "CONNECTED" || st == "CONNECTING") {
-                context.startService(Intent(context, ZirgozarVpnService::class.java).apply {
-                    action = ZirgozarVpnService.ACTION_STOP
-                })
-            } else {
-                val cfg = AetherConfig.load(context)
-                val prepare = if (cfg.proxyOnly) null else VpnService.prepare(context)
-                if (prepare != null) {
-                    context.startActivity(Intent(context, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    })
-                } else {
-                    ContextCompat.startForegroundService(context, Intent(context, ZirgozarVpnService::class.java).apply {
-                        action = ZirgozarVpnService.ACTION_START
-                    })
-                }
-            }
-            updateAllWidgets(context)
-        }
-    }
-
     companion object {
         const val ACTION_WIDGET_TOGGLE = "ir.zirgozar.aether.WIDGET_TOGGLE"
 
@@ -89,7 +64,7 @@ class ZirgozarWidgetProvider : AppWidgetProvider() {
                 if (isConnected) R.drawable.widget_btn_on else R.drawable.widget_btn_off
             )
 
-            val toggleIntent = Intent(context, ZirgozarWidgetProvider::class.java).apply {
+            val toggleIntent = Intent(context, WidgetToggleReceiver::class.java).apply {
                 action = ACTION_WIDGET_TOGGLE
             }
             val togglePi = PendingIntent.getBroadcast(

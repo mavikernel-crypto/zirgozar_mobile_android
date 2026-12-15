@@ -32,11 +32,12 @@ android {
     signingConfigs {
         create("release") {
             val ks = file("release.jks")
+            // No default passwords. Values come only from the environment (CI secrets).
             if (ks.exists()) {
                 storeFile = ks
-                storePassword = System.getenv("ZIRGOZAR_STORE_PASS") ?: "zirgozar1234"
-                keyAlias = System.getenv("ZIRGOZAR_KEY_ALIAS") ?: "zirgozar"
-                keyPassword = System.getenv("ZIRGOZAR_KEY_PASS") ?: "zirgozar1234"
+                storePassword = System.getenv("ZIRGOZAR_STORE_PASS")
+                keyAlias = System.getenv("ZIRGOZAR_KEY_ALIAS")
+                keyPassword = System.getenv("ZIRGOZAR_KEY_PASS")
             }
         }
     }
@@ -53,6 +54,19 @@ android {
         }
         debug {
             isMinifyEnabled = false
+        }
+    }
+
+    // A release APK must be signed with the project key. Fail fast instead of silently
+    // producing an unsigned or differently-signed build (breaks in-app updates).
+    tasks.configureEach {
+        if (name == "assembleRelease" || name == "bundleRelease") {
+            doFirst {
+                check(file("release.jks").exists()) { "release.jks missing: provide the project keystore for release builds" }
+                check(!System.getenv("ZIRGOZAR_STORE_PASS").isNullOrEmpty()) { "ZIRGOZAR_STORE_PASS is not set" }
+                check(!System.getenv("ZIRGOZAR_KEY_ALIAS").isNullOrEmpty()) { "ZIRGOZAR_KEY_ALIAS is not set" }
+                check(!System.getenv("ZIRGOZAR_KEY_PASS").isNullOrEmpty()) { "ZIRGOZAR_KEY_PASS is not set" }
+            }
         }
     }
 
