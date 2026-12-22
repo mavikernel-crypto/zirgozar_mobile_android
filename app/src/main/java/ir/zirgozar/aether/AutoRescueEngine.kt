@@ -496,12 +496,12 @@ object AutoRescueEngine {
                         for (cand in wave) {
                             submitted.add(
                                 cs.submit(java.util.concurrent.Callable<Unit> {
-                                    if (!running.get() || waveCancel.get()) return@submit
-                                    val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@submit }
+                                    if (!running.get() || waveCancel.get()) return@Callable
+                                    val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@Callable }
                                     try {
                                         val ms = probeHeadless(appCtx, cand, slot, mainStateDir, aetherBin, psiphonBin, lyrebirdBin, aetherEnv, waveCancel)
                                         val doneNow = completedCount.incrementAndGet()
-                                        if (!running.get()) return@submit
+                                        if (!running.get()) return@Callable
                                         if (ms > 0) {
                                             workingList.add(
                                                 JSONObject()

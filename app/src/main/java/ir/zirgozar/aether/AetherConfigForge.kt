@@ -544,8 +544,8 @@ object AetherConfigForge {
                         for (rec in wave) {
                             submitted.add(
                                 cs.submit(java.util.concurrent.Callable<Unit> {
-                                    if (!running.get() || waveCancel.get()) return@submit
-                                    val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@submit }
+                                    if (!running.get() || waveCancel.get()) return@Callable
+                                    val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@Callable }
                                     try {
                                         probeSingleRecipe(rec, slot, waveCancel)
                                     } finally {
