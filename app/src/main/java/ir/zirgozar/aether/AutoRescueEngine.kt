@@ -495,7 +495,7 @@ object AutoRescueEngine {
                     try {
                         for (cand in wave) {
                             submitted.add(
-                                cs.submit<Unit> {
+                                cs.submit(java.util.concurrent.Callable<Unit> {
                                     if (!running.get() || waveCancel.get()) return@submit
                                     val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@submit }
                                     try {
@@ -528,7 +528,7 @@ object AutoRescueEngine {
                                     } finally {
                                         freeSlots.offer(slot)
                                     }
-                                }
+                                })
                             )
                         }
                         for (i in submitted.indices) {

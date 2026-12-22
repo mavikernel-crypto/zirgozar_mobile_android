@@ -543,7 +543,7 @@ object AetherConfigForge {
                     try {
                         for (rec in wave) {
                             submitted.add(
-                                cs.submit<Unit> {
+                                cs.submit(java.util.concurrent.Callable<Unit> {
                                     if (!running.get() || waveCancel.get()) return@submit
                                     val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@submit }
                                     try {
@@ -551,7 +551,7 @@ object AetherConfigForge {
                                     } finally {
                                         freeSlots.offer(slot)
                                     }
-                                }
+                                })
                             )
                         }
                         for (i in submitted.indices) {
