@@ -99,7 +99,7 @@ object CoreManager {
             ?: return Pair(false, "هسته درخواستی یافت نشد.")
         return Pair(
             true,
-            "برای حفظ امنیت زنجیره تأمین (H2) و سازگاری با اندروید ۱۴+، هسته ${spec.title} فقط همراه با بیلد امضاشده GitHub Actions (Auto Core-Watcher) به‌روزرسانی می‌شود."
+            "برای حفظ امنیت زنجیره تأمین (H2) و سازگاری با اندروید ۱۴+، هسته ${spec.name} فقط همراه با بیلد امضاشده GitHub Actions (Auto Core-Watcher) به‌روزرسانی می‌شود."
         )
     }
     private fun fetchLatestAsset(repo: String, coreId: String, arm64: Boolean): Pair<String, String> {
@@ -107,7 +107,7 @@ object CoreManager {
             connectTimeout = 12000
             readTimeout = 15000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Soomali/13.1")
+            setRequestProperty("User-Agent", "Soomali/14.1")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         conn.disconnect()
@@ -140,7 +140,7 @@ object CoreManager {
             connectTimeout = 15000
             readTimeout = 60000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Soomali/13.1")
+            setRequestProperty("User-Agent", "Soomali/14.1")
         }
         if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
         conn.inputStream.use { input -> FileOutputStream(out).use { output -> input.copyTo(output) } }
