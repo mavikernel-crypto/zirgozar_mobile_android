@@ -245,7 +245,7 @@ object EndpointScanner {
             ioSock = activeSock
 
             // 5. Send lightweight HTTP HEAD request
-            val httpReq = "HEAD $httpPath HTTP/1.1\r\nHost: $targetHost\r\nUser-Agent: Soomali/13.6\r\nConnection: close\r\n\r\n"
+            val httpReq = "HEAD $httpPath HTTP/1.1\r\nHost: $targetHost\r\nUser-Agent: Soomali/14.3\r\nConnection: close\r\n\r\n"
             activeSock.getOutputStream().write(httpReq.toByteArray(Charsets.US_ASCII))
             activeSock.getOutputStream().flush()
 
@@ -277,36 +277,59 @@ object EndpointScanner {
         return offset
     }
 
-    fun probeSocksLatencyMs(port: Int, timeoutMs: Int = 4500): Int {
-        val ms1 = probeSocksHttp(port, "cp.cloudflare.com", 80, "/generate_204", useTls = false, timeoutMs = timeoutMs)
-        if (ms1 > 0) return ms1
-        return probeSocksHttp(port, "www.gstatic.com", 80, "/generate_204", useTls = false, timeoutMs = timeoutMs)
+    fun probeSocksLatencyMs(port: Int, timeoutMs: Int = 2000): Int {
+        val exec = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val cs = java.util.concurrent.ExecutorCompletionService<Int>(exec)
+        val f1 = cs.submit {
+            probeSocksHttp(port, "cp.cloudflare.com", 80, "/generate_204", useTls = false, timeoutMs = timeoutMs)
+        }
+        val f2 = cs.submit {
+            probeSocksHttp(port, "www.gstatic.com", 80, "/generate_204", useTls = false, timeoutMs = timeoutMs)
+        }
+        return try {
+            val deadlineNs = System.nanoTime() + (timeoutMs + 250L) * 1_000_000L
+            for (i in 0 until 2) {
+                val remMs = ((deadlineNs - System.nanoTime()) / 1_000_000L).coerceAtLeast(10L)
+                val done = cs.poll(remMs, java.util.concurrent.TimeUnit.MILLISECONDS) ?: break
+                val ms = try { done.get() } catch (_: Throwable) { -1 }
+                if (ms > 0) {
+                    f1.cancel(true); f2.cancel(true)
+                    return ms
+                }
+            }
+            -1
+        } catch (_: Throwable) {
+            -1
+        } finally {
+            f1.cancel(true); f2.cancel(true)
+            exec.shutdownNow()
+        }
     }
 
     fun verifySocksConnectivity(port: Int): Boolean {
-        return probeSocksLatencyMs(port) > 0
+        return probeSocksLatencyMs(port, 2500) > 0
     }
 
-    /**
-     * Optimization #2: Pre-Flight TCP Check (800ms timeout)
-     * Parses IPv4:port or [IPv6]:port and checks raw TCP handshake reachability.
-     * Returns connect latency in ms (>0) or -1 if blocked/unreachable.
-     */
-    fun preFlightTcpCheck(endpoint: String, timeoutMs: Int = 800): Int {
+    fun parseHostPort(endpoint: String): Pair<String, Int>? {
         val ep = endpoint.trim()
-        if (!ep.contains(":")) return -1
+        if (!ep.contains(":")) return null
         val host: String
         val port: Int
         if (ep.startsWith("[")) {
             val endBracket = ep.indexOf("]")
-            if (endBracket <= 1) return -1
+            if (endBracket <= 1) return null
             host = ep.substring(1, endBracket)
             port = ep.substring(endBracket + 2).toIntOrNull() ?: 443
         } else {
             host = ep.substringBeforeLast(":")
             port = ep.substringAfterLast(":").toIntOrNull() ?: 443
         }
-        if (host.isBlank() || port !in 1..65535) return -1
+        if (host.isBlank() || port !in 1..65535) return null
+        return host to port
+    }
+
+    fun preFlightTcpCheck(endpoint: String, timeoutMs: Int = 700): Int {
+        val (host, port) = parseHostPort(endpoint) ?: return -1
         return try {
             val t0 = System.nanoTime()
             Socket().use { s ->
@@ -318,12 +341,40 @@ object EndpointScanner {
         }
     }
 
-    /**
-     * Runs Pre-Flight TCP checks in parallel across all candidate endpoints (<1s total),
-     * drops unreachable IPs, and sorts reachable IPs by fastest handshake.
-     * Falls back to original list if all fail (e.g., transient packet loss).
-     */
-    fun filterReachableEndpointsParallel(endpoints: List<String>, timeoutMs: Int = 800): List<String> {
+    fun preFlightTlsSniCheck(
+        endpoint: String,
+        sni: String = "cloudflareaccess.com",
+        timeoutMs: Int = 1200
+    ): Int {
+        val (host, port) = parseHostPort(endpoint) ?: return -1
+        var rawSock: Socket? = null
+        var sslSock: javax.net.ssl.SSLSocket? = null
+        return try {
+            val t0 = System.nanoTime()
+            val s = Socket()
+            rawSock = s
+            s.soTimeout = timeoutMs
+            s.connect(InetSocketAddress(host, port), timeoutMs)
+            val sf = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+            val wrapped = sf.createSocket(s, sni, port, true) as javax.net.ssl.SSLSocket
+            sslSock = wrapped
+            wrapped.soTimeout = timeoutMs
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                val params = wrapped.sslParameters
+                params.serverNames = listOf(javax.net.ssl.SNIHostName(sni))
+                wrapped.sslParameters = params
+            }
+            wrapped.startHandshake()
+            ((System.nanoTime() - t0) / 1_000_000L).toInt().coerceAtLeast(1)
+        } catch (_: Throwable) {
+            -1
+        } finally {
+            try { sslSock?.close() } catch (_: Throwable) {}
+            try { rawSock?.close() } catch (_: Throwable) {}
+        }
+    }
+
+    fun filterReachableEndpointsParallel(endpoints: List<String>, timeoutMs: Int = 700): List<String> {
         val distinct = endpoints.map { it.trim() }.filter { it.contains(":") }.distinct()
         if (distinct.size <= 1) return distinct
         val exec = java.util.concurrent.Executors.newFixedThreadPool(distinct.size.coerceAtMost(6))
@@ -333,14 +384,10 @@ object EndpointScanner {
             }
             val reachable = mutableListOf<Pair<String, Int>>()
             for ((ep, f) in futures) {
-                val ms = try { f.get(timeoutMs + 400L, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Throwable) { -1 }
+                val ms = try { f.get(timeoutMs + 300L, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Throwable) { -1 }
                 if (ms > 0) reachable.add(ep to ms)
             }
-            if (reachable.isNotEmpty()) {
-                reachable.sortedBy { it.second }.map { it.first }
-            } else {
-                distinct
-            }
+            if (reachable.isNotEmpty()) reachable.sortedBy { it.second }.map { it.first } else distinct
         } catch (_: Throwable) {
             distinct
         } finally {
@@ -348,13 +395,41 @@ object EndpointScanner {
         }
     }
 
+    fun filterReachableEndpointsWithTlsFallback(
+        endpoints: List<String>,
+        sni: String = "cloudflareaccess.com",
+        tcpTimeoutMs: Int = 700,
+        tlsTimeoutMs: Int = 1200
+    ): List<String> {
+        val tcpOk = filterReachableEndpointsParallel(endpoints, tcpTimeoutMs)
+        if (tcpOk.isEmpty()) return endpoints
+        val exec = java.util.concurrent.Executors.newFixedThreadPool(tcpOk.size.coerceAtMost(5))
+        return try {
+            val futures = tcpOk.map { ep ->
+                ep to exec.submit<Int> { preFlightTlsSniCheck(ep, sni, tlsTimeoutMs) }
+            }
+            val tlsOk = mutableListOf<Pair<String, Int>>()
+            for ((ep, f) in futures) {
+                val ms = try { f.get(tlsTimeoutMs + 350L, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Throwable) { -1 }
+                if (ms > 0) tlsOk.add(ep to ms)
+            }
+            if (tlsOk.isNotEmpty()) tlsOk.sortedBy { it.second }.map { it.first } else tcpOk
+        } catch (_: Throwable) {
+            tcpOk
+        } finally {
+            exec.shutdownNow()
+        }
+    }
+
+    // ---- Pool 1: TCP/443 MASQUE H2 Clean IPs ----
     private const val WARM_PREFS = "zirgozar_warm_pool_v12"
     private val DEFAULT_WARM_ENDPOINTS = SurvivalLayersManager.OFFLINE_CLEAN_IPS
 
     fun getWarmPool(context: Context): List<String> {
         val sp = context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
         val raw = sp.getString("pool", "") ?: ""
-        val list = raw.split(",").map { it.trim() }.filter { it.contains(":") && !it.startsWith("162.159.192.") }
+        val list = raw.split(",").map { it.trim() }
+            .filter { it.contains(":") && !SurvivalLayersManager.isWireGuardRange(it) }
         return if (list.isEmpty()) DEFAULT_WARM_ENDPOINTS else list.distinct().take(8)
     }
 
@@ -373,6 +448,10 @@ object EndpointScanner {
 
     fun recordWarmEndpoint(context: Context, endpoint: String) {
         val ep = normalizeEndpointInput(endpoint) ?: return
+        if (SurvivalLayersManager.isWireGuardRange(ep)) {
+            recordWgWarmEndpoint(context, ep)
+            return
+        }
         val cur = getWarmPool(context).filter { it != ep }
         val updated = (listOf(ep) + cur).take(8)
         context.getSharedPreferences(WARM_PREFS, Context.MODE_PRIVATE)
@@ -391,6 +470,46 @@ object EndpointScanner {
         val pool = getWarmPool(context)
         val idx = pool.indexOf(currentPeer.trim())
         return pool[(idx + 1) % pool.size]
+    }
+
+    // ---- Pool 2: Dedicated WireGuard UDP Endpoints ----
+    private const val WG_WARM_PREFS = "zirgozar_wg_warm_pool_v14"
+    private val DEFAULT_WG_WARM_ENDPOINTS = SurvivalLayersManager.OFFLINE_WG_UDP_ENDPOINTS
+
+    fun getWgWarmPool(context: Context): List<String> {
+        val sp = context.getSharedPreferences(WG_WARM_PREFS, Context.MODE_PRIVATE)
+        val raw = sp.getString("pool", "") ?: ""
+        val list = raw.split(",").map { it.trim() }.filter { it.contains(":") }
+        return if (list.isEmpty()) DEFAULT_WG_WARM_ENDPOINTS else list.distinct().take(8)
+    }
+
+    fun getWgWarmPoolJson(context: Context): String {
+        val arr = org.json.JSONArray()
+        getWgWarmPool(context).forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    fun normalizeWgEndpointInput(raw: String): String? {
+        val t = raw.trim()
+        if (t.isBlank() || t.startsWith("127.")) return null
+        val candidate = if (t.contains(":")) t else "$t:894"
+        return if (isValidEndpoint(candidate)) candidate else null
+    }
+
+    fun recordWgWarmEndpoint(context: Context, endpoint: String) {
+        val ep = normalizeWgEndpointInput(endpoint) ?: return
+        val cur = getWgWarmPool(context).filter { it != ep }
+        val updated = (listOf(ep) + cur).take(8)
+        context.getSharedPreferences(WG_WARM_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("pool", updated.joinToString(",")).apply()
+    }
+
+    fun removeWgWarmEndpoint(context: Context, endpoint: String): List<String> {
+        val ep = endpoint.trim()
+        val updated = getWgWarmPool(context).filter { it != ep }
+        context.getSharedPreferences(WG_WARM_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("pool", updated.joinToString(",")).apply()
+        return getWgWarmPool(context)
     }
 
     fun getStatusJson(): String {

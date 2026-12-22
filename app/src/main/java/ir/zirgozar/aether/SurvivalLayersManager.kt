@@ -1,9 +1,8 @@
 package ir.zirgozar.aether
 
-import java.net.URI
-
 object SurvivalLayersManager {
 
+    // TCP/443 Clean IPs exclusively for MASQUE HTTP/2 (excludes 162.159.192.x / 195.x UDP ranges)
     val OFFLINE_CLEAN_IPS = listOf(
         "162.159.198.231:443",
         "162.159.198.175:443",
@@ -12,7 +11,26 @@ object SurvivalLayersManager {
         "162.159.199.2:443"
     )
 
+    // Dedicated UDP endpoints & alternate ports for pure Cloudflare WARP WireGuard
+    val OFFLINE_WG_UDP_ENDPOINTS = listOf(
+        "162.159.192.11:894",
+        "162.159.192.11:2408",
+        "162.159.192.1:500",
+        "162.159.195.1:1701",
+        "162.159.192.2:4500",
+        "162.159.195.2:987"
+    )
+
+    val ALTERNATE_WG_PORTS = listOf(
+        894, 2408, 500, 1701, 4500, 987, 854, 864, 908, 942, 1070, 2371, 4198, 7156, 8854
+    )
+
     val DEFAULT_TOR_PT_BRIDGES = emptyList<String>()
+
+    fun isWireGuardRange(endpoint: String): Boolean {
+        val h = extractHostOnly(endpoint)
+        return h.startsWith("162.159.192.") || h.startsWith("162.159.195.")
+    }
 
     fun extractHostOnly(endpoint: String): String {
         val clean = endpoint.trim()
@@ -23,10 +41,6 @@ object SurvivalLayersManager {
         return clean.substringBefore(":").ifBlank { "162.159.198.231" }
     }
 
-    /**
-     * Injects a clean Cloudflare IP into a personal VLESS/Trojan Cloudflare Worker/Pages XHTTP link
-     * while preserving the Worker domain as SNI and Host header.
-     */
     fun injectCleanIpIntoWorkerLink(rawLink: String, cleanEndpoint: String): String {
         val link = rawLink.trim()
         if (!link.startsWith("vless://", ignoreCase = true) && !link.startsWith("trojan://", ignoreCase = true)) {

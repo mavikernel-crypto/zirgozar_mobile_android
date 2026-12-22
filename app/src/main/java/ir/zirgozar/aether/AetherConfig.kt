@@ -195,7 +195,7 @@ data class AetherConfig(
             else -> { cmd.add("--protocol"); cmd.add("masque") }
         }
         if (protocol in listOf("masque", "wg-over-masque", "mim")) {
-            if (transport == "h2" || layer1AetherTcpCleanIp) cmd.add("--h2") else cmd.add("--h3")
+            if (transport == "h2") cmd.add("--h2") else cmd.add("--h3")
         }
         val validNoize = when (protocol) {
             "wg", "gool" -> if (noize in listOf("light", "balanced", "aggressive", "off")) noize else "balanced"

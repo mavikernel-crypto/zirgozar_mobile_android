@@ -225,6 +225,15 @@ window.__onAndroidEvent = function(event, data) {
       renderWarmPoolList();
     }
     showToast((data && data.message) ? data.message : 'کانفیگ‌ساز اتر پایان یافت.');
+  } else if (event === 'warp_account_progress') {
+    const st = document.getElementById('warpAccountStatus');
+    if (st) { st.style.display = 'block'; st.style.color = '#fde68a'; st.textContent = (data && data.message) || ''; }
+  } else if (event === 'warp_account_done') {
+    window._warpAccActive = false;
+    const st = document.getElementById('warpAccountStatus');
+    if (st) { st.style.display = 'block'; st.style.color = (data && data.ok) ? '#6ee7b7' : '#fda4af'; st.textContent = (data && data.message) || ''; }
+    if (data && data.status) renderWarpAccountStatus(data.status);
+    showToast((data && data.message) || 'عملیات اکانت WARP پایان یافت.');
   } else if (event === 'emergency_mirrors_done') {
     const b = document.getElementById('emergencyMirrorBtn');
     if (b) { b.disabled = false; b.textContent = '🆘 دریافت سرور اضطراری'; }
@@ -519,6 +528,8 @@ function applyConfigToUi(cfg) {
   document.getElementById('quickReconnect').checked = cfg.quickReconnect !== false;
   document.getElementById('peer').value = cfg.peer || '';
   renderWarmPoolList(cfg.peer || '');
+  renderWgWarmPoolList(cfg.peer || '');
+  refreshWarpAccountStatus();
   document.getElementById('allowLan').checked = !!cfg.allowLan;
   document.getElementById('lanUser').value = cfg.lanUser || '';
   document.getElementById('lanPass').value = cfg.lanPass || '';
@@ -1689,7 +1700,10 @@ function toggleAutoRescue() {
     stEl.style.color = '#fcd34d';
     stEl.textContent = '⏳ در حال تست تمام روش‌ها (با پروب واقعی Remote-DNS)...';
   }
-  ZirgozarAndroid.startAutoRescue();
+  const firstWinEl = document.getElementById('sosFirstWinToggle');
+  const stopOnFirst = !!(firstWinEl && firstWinEl.checked);
+  if (typeof ZirgozarAndroid.startAutoRescueFast === 'function') ZirgozarAndroid.startAutoRescueFast(stopOnFirst);
+  else ZirgozarAndroid.startAutoRescue();
 }
 
 function renderAetherForgeResults(items) {
@@ -1908,4 +1922,121 @@ function saveRescueToSubs(optionId, btnEl) {
       showToast(r.message || 'به لیست اشتراک‌ها اضافه شد');
     } catch (e) {}
   }
+}
+
+function renderWgWarmPoolList(activePeerOverride) {
+  if (!window.ZirgozarAndroid) return;
+  const listEl = document.getElementById('wgWarmPoolList');
+  const cntEl = document.getElementById('wgWarmPoolCount');
+  if (!listEl) return;
+  try {
+    const pool = JSON.parse(ZirgozarAndroid.getWgWarmPoolList() || '[]');
+    const peerInp = document.getElementById('peer');
+    const activePeer = (activePeerOverride !== undefined ? activePeerOverride : (peerInp ? peerInp.value : '')).trim();
+    if (cntEl) cntEl.textContent = pool.length + ' مورد';
+    if (!pool.length) { listEl.replaceChildren(mkEl('span', { css: 'font-size:10.5px;color:var(--muted);', text: 'خالی' })); return; }
+    listEl.replaceChildren(...pool.map(ep => {
+      const isAct = activePeer && activePeer === ep;
+      const pickBtn = mkEl('button', {
+        type: 'button',
+        css: 'border:none;background:transparent;color:' + (isAct ? '#d8b4fe' : '#e2e8f0') + ';font-size:10.5px;font-weight:' + (isAct ? '800' : '600') + ';direction:ltr;cursor:pointer;padding:0;',
+        text: (isAct ? '● ' : '') + ep
+      });
+      pickBtn.onclick = () => pickWgWarmEndpoint(ep);
+      const delBtn = mkEl('button', {
+        type: 'button',
+        css: 'border:none;background:transparent;color:#fda4af;font-size:12px;font-weight:800;cursor:pointer;padding:0 2px;',
+        text: '×'
+      });
+      delBtn.onclick = () => deleteWgWarmEndpoint(ep);
+      return mkEl('div', {
+        css: 'display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9px;border:1px solid ' + (isAct ? 'rgba(168,85,247,0.7)' : 'rgba(148,163,184,0.28)') + ';background:' + (isAct ? 'rgba(168,85,247,0.16)' : 'rgba(15,23,42,0.72)') + ';'
+      }, pickBtn, delBtn);
+    }));
+  } catch (e) {}
+}
+
+function pickWgWarmEndpoint(ep) {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const r = JSON.parse(ZirgozarAndroid.selectWgWarmEndpoint(ep) || '{}');
+    if (r.config) applyConfigToUi(JSON.parse(r.config));
+    renderWgWarmPoolList(r.peer || ep);
+    showToast(r.message || ep);
+  } catch (e) {}
+}
+
+function addManualWgWarmIp() {
+  if (!window.ZirgozarAndroid) return;
+  const inp = document.getElementById('wgWarmPoolAddInput');
+  const v = inp ? inp.value.trim() : '';
+  if (!v) { showToast('یک اندپوینت UDP وارد کنید (مثال: 162.159.192.11:894)'); return; }
+  try {
+    const r = JSON.parse(ZirgozarAndroid.addWgWarmEndpointManual(v) || '{}');
+    if (r.ok && inp) inp.value = '';
+    renderWgWarmPoolList();
+    showToast(r.message || '');
+  } catch (e) {}
+}
+
+function deleteWgWarmEndpoint(ep) {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const r = JSON.parse(ZirgozarAndroid.removeWgWarmEndpoint(ep) || '{}');
+    renderWgWarmPoolList();
+    showToast(r.message || '');
+  } catch (e) {}
+}
+
+function renderWarpAccountStatus(obj) {
+  const wgEl = document.getElementById('warpAccountWgSummary');
+  const mqEl = document.getElementById('warpAccountMasqueSummary');
+  if (!obj) return;
+  const fmtRow = (name, item) => {
+    if (!item || !item.exists) return name + ': ❌ هنوز ساخته نشده';
+    const meta = item.meta || {};
+    const extra = meta.ipv4 ? (' • IP: ' + meta.ipv4) : (meta.device || meta.device_id ? (' • ID: ' + String(meta.device || meta.device_id).slice(0, 8)) : '');
+    const bak = item.hasBackup ? ' • بکاپ .bak موجود' : '';
+    return name + ': ✅ آماده (' + (item.updatedAt || 'ذخیره‌شده') + extra + bak + ')';
+  };
+  if (wgEl) wgEl.textContent = fmtRow('WireGuard (aether-wg.toml)', obj.wg);
+  if (mqEl) mqEl.textContent = fmtRow('MASQUE (aether-masque.toml)', obj.masque);
+}
+
+function refreshWarpAccountStatus() {
+  if (!window.ZirgozarAndroid) return;
+  try { renderWarpAccountStatus(JSON.parse(ZirgozarAndroid.getWarpAccountStatus() || '{}')); } catch (e) {}
+}
+
+function runWarpAccountAction(mode) {
+  if (!window.ZirgozarAndroid) return;
+  if (window._warpAccActive) {
+    ZirgozarAndroid.stopWarpAccountAction();
+    window._warpAccActive = false;
+    return;
+  }
+  window._warpAccActive = true;
+  const st = document.getElementById('warpAccountStatus');
+  if (st) { st.style.display = 'block'; st.style.color = '#fde68a'; st.textContent = '⏳ در حال آماده‌سازی عملیات اکانت رایگان WARP...'; }
+  ZirgozarAndroid.startWarpAccountAction(mode);
+}
+
+function addWarpWgNodeToSubs() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const r = JSON.parse(ZirgozarAndroid.addWarpWgToSubs() || '{}');
+    if (typeof loadSubs === 'function') loadSubs();
+    showToast(r.message || '');
+  } catch (e) {}
+}
+
+function exportWarpWgConf() {
+  if (!window.ZirgozarAndroid) return;
+  try {
+    const r = JSON.parse(ZirgozarAndroid.exportWireGuardConf() || '{}');
+    if (r.ok && r.conf) ZirgozarAndroid.copyText(r.conf);
+    const st = document.getElementById('warpAccountStatus');
+    if (st) { st.style.display = 'block'; st.style.color = r.ok ? '#6ee7b7' : '#fcd34d'; st.textContent = r.message || ''; }
+    showToast(r.message || '');
+  } catch (e) {}
 }

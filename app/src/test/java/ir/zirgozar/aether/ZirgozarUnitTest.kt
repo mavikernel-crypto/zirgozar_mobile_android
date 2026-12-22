@@ -198,4 +198,54 @@ class ZirgozarUnitTest {
         assertEquals(-1, EndpointScanner.preFlightTcpCheck("invalid-no-port", 200))
         assertEquals(-1, EndpointScanner.preFlightTcpCheck(":443", 200))
     }
+
+    @Test
+    fun testSeparateWgUdpPoolAndParser() {
+        assertTrue(SurvivalLayersManager.OFFLINE_WG_UDP_ENDPOINTS.all { SurvivalLayersManager.isWireGuardRange(it) })
+        assertTrue(SurvivalLayersManager.OFFLINE_CLEAN_IPS.none { SurvivalLayersManager.isWireGuardRange(it) })
+        assertEquals("162.159.192.11:894", EndpointScanner.normalizeWgEndpointInput("162.159.192.11"))
+        assertEquals("162.159.198.231" to 443, EndpointScanner.parseHostPort("162.159.198.231:443"))
+    }
+
+    @Test
+    fun testWarpAccountTomlPublicStatusHidesSecrets() {
+        val sample = """
+            device_id = "abc-123"
+            private_key = "SUPER_SECRET_PRIVATE_KEY_VALUE"
+            ipv4 = "172.16.0.2"
+        """.trimIndent()
+        val pub = WarpAccountManager.parseTomlPublicStatus(sample)
+        assertEquals("abc-123", pub.optString("device_id"))
+        assertEquals("172.16.0.2", pub.optString("ipv4"))
+        assertFalse(pub.toString().contains("SUPER_SECRET"))
+    }
+
+    @Test
+    fun testWarpStandardWgConfBuilder() {
+        val valid = """
+            private_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            peer_public_key = "BBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ipv4 = "172.16.0.2"
+            reserved = [12, 34, 56]
+        """.trimIndent()
+        val conf = WarpAccountManager.buildStandardWgConfFromToml(valid, "162.159.192.11:894")
+        assertNotNull(conf)
+        assertTrue(conf!!.contains("[Interface]") && conf.contains("Endpoint = 162.159.192.11:894"))
+        assertNull(WarpAccountManager.buildStandardWgConfFromToml("ipv4 = \"172.16.0.2\""))
+    }
+
+    @Test
+    fun testDynamicConcurrencyTiers() {
+        assertEquals(4 to 3, WarpAccountManager.computeConcurrencyTier(8192L, 8))
+        assertEquals(3 to 3, WarpAccountManager.computeConcurrencyTier(4096L, 4))
+        assertEquals(2 to 2, WarpAccountManager.computeConcurrencyTier(2048L, 4))
+    }
+
+    @Test
+    fun testAetherConfigRespectsExplicitH3() {
+        val cfg = AetherConfig(protocol = "masque", transport = "h3", layer1AetherTcpCleanIp = true)
+        val cmd = cfg.buildAetherCommand(java.io.File("/tmp/aether"), java.io.File("/tmp"), 10818)
+        assertTrue(cmd.contains("--h3"))
+        assertFalse(cmd.contains("--h2"))
+    }
 }

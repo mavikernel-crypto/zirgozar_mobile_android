@@ -34,9 +34,9 @@ object AppUpdater {
     fun getCurrentVersionName(context: Context): String {
         return try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-            pi.versionName ?: "14.2.0"
+            pi.versionName ?: "14.3.0"
         } catch (_: Throwable) {
-            "14.2.0"
+            "14.3.0"
         }
     }
 
@@ -59,7 +59,7 @@ object AppUpdater {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs * 3
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "Soomali/14.2")
+        conn.setRequestProperty("User-Agent", "Soomali/14.3")
         if (rangeStart > 0L) {
             conn.setRequestProperty("Range", "bytes=$rangeStart-")
         }

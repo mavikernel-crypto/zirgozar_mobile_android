@@ -192,10 +192,14 @@ class ZirgozarVpnService : VpnService() {
                     val isp = IspTuner.detectAndRecommend(this)
                     VpnStateStore.appendLog("[ISP-Tune] اپراتور شناسایی شد: ${isp.displayName} (Fragment=${isp.fragmentLength}, MTU=${isp.mtu})")
                 }
-                if (cfg.layer1AetherTcpCleanIp && cfg.activeEngine == "aether" && cfg.tor == "off" && cfg.psiphon != "only") {
+                if (cfg.layer1AetherTcpCleanIp && cfg.activeEngine == "aether" && cfg.tor == "off" && cfg.psiphon != "only" && cfg.protocol != "wg" && cfg.protocol != "gool" && cfg.transport == "h2") {
                     val offlineEp = cfg.peer.ifBlank { EndpointScanner.getWarmPool(this).firstOrNull() ?: "162.159.198.231:443" }
-                    cfg = cfg.copy(transport = "h2", peer = offlineEp)
+                    cfg = cfg.copy(peer = offlineEp)
                     VpnStateStore.appendLog("[Layer-1] حالت بقای Aether TCP/443 (H2) با IP تمیز آفلاین فعال شد: $offlineEp")
+                } else if (cfg.activeEngine == "aether" && cfg.tor == "off" && cfg.psiphon != "only" && cfg.protocol == "wg" && cfg.peer.isBlank()) {
+                    val wgEp = EndpointScanner.getWgWarmPool(this).firstOrNull() ?: "162.159.192.11:894"
+                    cfg = cfg.copy(peer = wgEp)
+                    VpnStateStore.appendLog("[WARP-WG] اندپوینت رزرو UDP وایرگارد انتخاب شد: $wgEp")
                 }
                 if (cfg.layer4TorPtSurvival && cfg.activeEngine == "aether" && cfg.tor != "off") {
                     VpnStateStore.appendLog("[Layer-4] تونل بقای Tor (Snowflake / WebTunnel) با هسته liblyrebird.so فعال است.")

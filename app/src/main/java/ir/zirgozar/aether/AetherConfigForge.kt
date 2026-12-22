@@ -1,6 +1,7 @@
 package ir.zirgozar.aether
 
 import android.content.Context
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -10,7 +11,10 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,10 +22,9 @@ import java.util.regex.Pattern
 
 object AetherConfigForge {
 
-    // Non-colliding ports spaced by 4 (Aether uses auxPort = socksPort + 2)
-    private val SLOT_PORTS = intArrayOf(10831, 10835, 10839)
+    private val SLOT_PORTS = intArrayOf(10831, 10835, 10839, 10843, 10847)
     private const val EARLY_EXIT_FAST_COUNT = 2
-    private const val EARLY_EXIT_MAX_PING_MS = 600
+    private const val EARLY_EXIT_MAX_PING_MS = 1200
 
     private val running = AtomicBoolean(false)
     private val activeProcesses = CopyOnWriteArrayList<Process>()
@@ -54,39 +57,35 @@ object AetherConfigForge {
 
     fun stopForge() {
         running.set(false)
-        killAllActiveProcesses()
+        killAllActiveProcessesAsync()
     }
 
     fun getForgedResult(id: String): ForgedResult? = forgedMap[id]
 
-    private fun killProcess(p: Process?) {
+    private fun killProcessForSlotRelease(p: Process?) {
         if (p == null) return
         activeProcesses.remove(p)
         try {
-            p.destroy()
-            if (!p.waitFor(500, TimeUnit.MILLISECONDS)) {
-                p.destroyForcibly()
-            }
+            p.destroyForcibly()
+            p.waitFor(200, TimeUnit.MILLISECONDS)
         } catch (_: Throwable) {}
     }
 
-    private fun killAllActiveProcesses() {
+    private fun killAllActiveProcessesAsync() {
         val snapshot = activeProcesses.toList()
         activeProcesses.clear()
-        for (p in snapshot) {
-            try {
-                p.destroy()
-                if (!p.waitFor(400, TimeUnit.MILLISECONDS)) {
-                    p.destroyForcibly()
-                }
-            } catch (_: Throwable) {}
-        }
+        if (snapshot.isEmpty()) return
+        Thread {
+            for (p in snapshot) {
+                try { p.destroyForcibly() } catch (_: Throwable) {}
+            }
+        }.apply { isDaemon = true; start() }
     }
 
     private fun isLocalPortOpen(port: Int): Boolean {
         return try {
             Socket().use { s ->
-                s.connect(InetSocketAddress("127.0.0.1", port), 300)
+                s.connect(InetSocketAddress("127.0.0.1", port), 250)
                 true
             }
         } catch (_: Throwable) {
@@ -94,10 +93,6 @@ object AetherConfigForge {
         }
     }
 
-    /**
-     * Prepares an isolated slot directory seeded with existing identity/masque files
-     * so parallel libaether.so workers never race on TOML writes.
-     */
     private fun prepareSlotStateDir(appCtx: Context, mainStateDir: File, slotIdx: Int): File {
         val slotDir = File(appCtx.cacheDir, "aether_forge_slot_$slotIdx").apply { mkdirs() }
         for (fname in listOf("identity.toml", "aether-masque.toml", "aether-wg.toml")) {
@@ -110,24 +105,25 @@ object AetherConfigForge {
         return slotDir
     }
 
-    /**
-     * Generates a clean, proven matrix of Aether + Psiphon configs tailored for the current ISP,
-     * pre-filtered via fast TCP/443 Pre-Flight Check and prioritized by ISP Winner Cache.
-     */
     fun buildRecipes(
         context: Context,
         base: AetherConfig,
         isp: IspTuner.IspProfile,
         hasPsiphon: Boolean,
-        reachableCleanIps: List<String>
+        reachableCleanIps: List<String>,
+        wgUdpEndpoints: List<String>
     ): List<ForgedRecipe> {
         val cleanIps = reachableCleanIps
             .map { it.trim() }
-            .filter { it.contains(":") && !it.startsWith("162.159.192.") }
+            .filter { it.contains(":") && !SurvivalLayersManager.isWireGuardRange(it) }
             .distinct()
-            .take(4)
-
+            .take(3)
         val primaryIp = cleanIps.firstOrNull() ?: "162.159.198.231:443"
+
+        val wgPool = wgUdpEndpoints.map { it.trim() }.filter { it.contains(":") }.distinct()
+        val wgPrimary = wgPool.getOrNull(0) ?: "162.159.192.11:894"
+        val wgAlt = wgPool.getOrNull(1) ?: "162.159.192.11:2408"
+
         val cleanBase = base.copy(
             activeEngine = "aether",
             ech = false,
@@ -143,36 +139,70 @@ object AetherConfigForge {
         val fastRecipes = mutableListOf<ForgedRecipe>()
         val heavyRecipes = mutableListOf<ForgedRecipe>()
 
-        // 1. Proven MASQUE H2 (TCP/443, No-Fragment, standard cloudflareaccess.com SNI) on top 3 Reachable IPs
-        cleanIps.take(3).forEachIndexed { idx, ep ->
-            val cfg = cleanBase.copy(
-                protocol = "masque",
-                transport = "h2",
-                peer = ep,
-                sni = "cloudflareaccess.com",
-                fragment = false,
-                layer1AetherTcpCleanIp = true,
-                selectedNodeLabel = "Aether H2 ($ep)"
-            )
+        cleanIps.take(2).forEachIndexed { idx, ep ->
             fastRecipes.add(
                 ForgedRecipe(
                     id = "forge_h2_clean_$idx",
                     title = "Aether MASQUE H2 #${idx + 1}",
                     subtitle = "$ep • TCP/443 • استاندارد",
-                    waitSec = 10,
-                    config = cfg,
-                    isHeavy = false
+                    waitSec = 9,
+                    config = cleanBase.copy(
+                        protocol = "masque",
+                        transport = "h2",
+                        peer = ep,
+                        sni = "cloudflareaccess.com",
+                        fragment = false,
+                        layer1AetherTcpCleanIp = true,
+                        selectedNodeLabel = "Aether H2 ($ep)"
+                    )
                 )
             )
         }
 
-        // 2. MASQUE H2 + Fragment (for strict SNI-filtering mobile ISPs)
+        fastRecipes.add(
+            ForgedRecipe(
+                id = "forge_wg_over_masque_h2",
+                title = "WG روی MASQUE (H2)",
+                subtitle = "$primaryIp • تونل دولایه کلودفلر TCP/443",
+                waitSec = 11,
+                config = cleanBase.copy(
+                    protocol = "wg-over-masque",
+                    transport = "h2",
+                    peer = primaryIp,
+                    sni = "cloudflareaccess.com",
+                    noize = "firewall",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "WARP WG-over-MASQUE H2 ($primaryIp)"
+                )
+            )
+        )
+
+        fastRecipes.add(
+            ForgedRecipe(
+                id = "forge_mim_h2",
+                title = "MASQUE دوبل (MIM H2)",
+                subtitle = "$primaryIp • دولایه ضد محدودیت",
+                waitSec = 11,
+                config = cleanBase.copy(
+                    protocol = "mim",
+                    transport = "h2",
+                    peer = primaryIp,
+                    sni = "cloudflareaccess.com",
+                    noize = "firewall",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "WARP MIM H2 ($primaryIp)"
+                )
+            )
+        )
+
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_h2_frag",
                 title = "Aether MASQUE H2 (ضد DPI)",
                 subtitle = "$primaryIp • Fragment فعال",
-                waitSec = 10,
+                waitSec = 9,
                 config = cleanBase.copy(
                     protocol = "masque",
                     transport = "h2",
@@ -181,18 +211,16 @@ object AetherConfigForge {
                     fragment = true,
                     layer1AetherTcpCleanIp = true,
                     selectedNodeLabel = "Aether H2 Fragment ($primaryIp)"
-                ),
-                isHeavy = false
+                )
             )
         )
 
-        // 3. MASQUE H3 (QUIC/UDP 443)
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_h3_0",
-                title = "Aether MASQUE H3 (QUIC سریع)",
+                title = "Aether MASQUE H3 (QUIC)",
                 subtitle = "$primaryIp • UDP/443 • ${isp.displayName}",
-                waitSec = 9,
+                waitSec = 8,
                 config = cleanBase.copy(
                     protocol = "masque",
                     transport = "h3",
@@ -201,19 +229,52 @@ object AetherConfigForge {
                     fragment = false,
                     layer1AetherTcpCleanIp = false,
                     selectedNodeLabel = "Aether H3 QUIC ($primaryIp)"
-                ),
-                isHeavy = false
+                )
             )
         )
 
-        // Heavy Wave: Aether+Psiphon Chain, Psiphon Standalone, and Live Auto-Scan
+        fastRecipes.add(
+            ForgedRecipe(
+                id = "forge_wg_udp_0",
+                title = "WireGuard + Noize Aggressive #1",
+                subtitle = "$wgPrimary • پورت مخفی UDP کلودفلر",
+                waitSec = 9,
+                config = cleanBase.copy(
+                    protocol = "wg",
+                    transport = "h3",
+                    peer = wgPrimary,
+                    noize = "aggressive",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "WARP WireGuard Aggressive ($wgPrimary)"
+                )
+            )
+        )
+        fastRecipes.add(
+            ForgedRecipe(
+                id = "forge_wg_udp_1",
+                title = "WireGuard + Noize Aggressive #2",
+                subtitle = "$wgAlt • پورت جایگزین UDP کلودفلر",
+                waitSec = 9,
+                config = cleanBase.copy(
+                    protocol = "wg",
+                    transport = "h3",
+                    peer = wgAlt,
+                    noize = "aggressive",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "WARP WireGuard Aggressive ($wgAlt)"
+                )
+            )
+        )
+
         if (hasPsiphon) {
             heavyRecipes.add(
                 ForgedRecipe(
                     id = "forge_aether_psiphon_chain",
-                    title = "Aether + سایفون (زنجیره‌ای هوشمند)",
-                    subtitle = "$primaryIp → Psiphon (Auto) • IP تمیز غیرابر",
-                    waitSec = 24,
+                    title = "Aether + سایفون (زنجیره‌ای)",
+                    subtitle = "$primaryIp → Psiphon (Auto) • IP غیرابر",
+                    waitSec = 22,
                     config = cleanBase.copy(
                         protocol = "masque",
                         transport = "h2",
@@ -229,13 +290,12 @@ object AetherConfigForge {
                     isHeavy = true
                 )
             )
-
             heavyRecipes.add(
                 ForgedRecipe(
                     id = "forge_psiphon_only",
                     title = "سایفون مستقل (Auto)",
                     subtitle = "Psiphon Only • بدون نیاز به کلودفلر",
-                    waitSec = 26,
+                    waitSec = 24,
                     config = cleanBase.copy(
                         protocol = "masque",
                         transport = "h2",
@@ -250,13 +310,12 @@ object AetherConfigForge {
                 )
             )
         }
-
         heavyRecipes.add(
             ForgedRecipe(
                 id = "forge_h2_autoscan",
-                title = "Aether H2 (شکار IP تازه روی ${isp.displayName})",
-                subtitle = "اسکن زنده اندپوینت اختصاصی همین اینترنت",
-                waitSec = 16,
+                title = "Aether H2 (شکار IP تازه)",
+                subtitle = "اسکن زنده اندپوینت روی ${isp.displayName}",
+                waitSec = 14,
                 config = cleanBase.copy(
                     protocol = "masque",
                     transport = "h2",
@@ -272,11 +331,9 @@ object AetherConfigForge {
             )
         )
 
-        // Optimization #5: Prioritize last ISP Winner first!
         val cachedWinner = IspWinnerCache.getWinnerId(context, "forge", isp.ispKey)
-        val orderedFast = IspWinnerCache.prioritizeByWinner(fastRecipes, cachedWinner) { it.id }
-        val orderedHeavy = IspWinnerCache.prioritizeByWinner(heavyRecipes, cachedWinner) { it.id }
-        return orderedFast + orderedHeavy
+        return IspWinnerCache.prioritizeByWinner(fastRecipes, cachedWinner) { it.id } +
+                IspWinnerCache.prioritizeByWinner(heavyRecipes, cachedWinner) { it.id }
     }
 
     fun startForge(
@@ -291,14 +348,13 @@ object AetherConfigForge {
             try {
                 forgedMap.clear()
 
-                // Wait up to 4s for any active VPN/TUN interface to tear down cleanly
                 var waitedMs = 0
-                while (running.get() && (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") && waitedMs < 4000) {
-                    try { Thread.sleep(250L) } catch (_: InterruptedException) { break }
-                    waitedMs += 250
+                while (running.get() && (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") && waitedMs < 3500) {
+                    try { Thread.sleep(200L) } catch (_: InterruptedException) { break }
+                    waitedMs += 200
                 }
                 if (waitedMs > 0 && running.get()) {
-                    try { Thread.sleep(450L) } catch (_: InterruptedException) {}
+                    try { Thread.sleep(350L) } catch (_: InterruptedException) {}
                 }
                 if (!running.get()) return@Thread
 
@@ -313,30 +369,38 @@ object AetherConfigForge {
                 val stateDir = File(appCtx.filesDir, "aether_state").apply { mkdirs() }
                 val baseCfg = AetherConfig.load(appCtx)
                 val isp = IspTuner.detectAndRecommend(appCtx)
+                val (fastSlots, heavySlots) = WarpAccountManager.computeDeviceConcurrency(appCtx)
 
-                // Optimization #2: Parallel Pre-Flight TCP/443 Check (<1s)
                 onProgress(
                     JSONObject()
                         .put("step", 0)
                         .put("total", 1)
                         .put("isp", isp.displayName)
                         .put("results", JSONArray())
-                        .put("message", "⚡ غربالگری فوری TCP/443 روی IPهای تمیز (${isp.displayName})...")
+                        .put("message", "⚡ پیش‌فیلتر سریع TCP + TLS/SNI روی ${isp.displayName} (همزمانی: $fastSlots اسلات)...")
                 )
-                val rawPool = (EndpointScanner.getWarmPool(appCtx) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
+
+                val rawTcpPool = (EndpointScanner.getWarmPool(appCtx) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
                     .map { it.trim() }
-                    .filter { it.contains(":") && !it.startsWith("162.159.192.") }
+                    .filter { it.contains(":") && !SurvivalLayersManager.isWireGuardRange(it) }
                     .distinct()
-                val reachableIps = EndpointScanner.filterReachableEndpointsParallel(rawPool, 800)
+                val reachableTcp = EndpointScanner.filterReachableEndpointsWithTlsFallback(
+                    endpoints = rawTcpPool,
+                    sni = "cloudflareaccess.com",
+                    tcpTimeoutMs = 700,
+                    tlsTimeoutMs = 1200
+                )
+                val wgPool = EndpointScanner.getWgWarmPool(appCtx)
                 if (!running.get()) return@Thread
 
-                val allRecipes = buildRecipes(appCtx, baseCfg, isp, hasPsiphon = (psiphonBin != null), reachableCleanIps = reachableIps)
+                val allRecipes = buildRecipes(appCtx, baseCfg, isp, psiphonBin != null, reachableTcp, wgPool)
                 val fastWave = allRecipes.filter { !it.isHeavy }
                 val heavyWave = allRecipes.filter { it.isHeavy }
                 val totalPlanned = allRecipes.size
 
                 val foundList = CopyOnWriteArrayList<ForgedResult>()
                 val completedCount = AtomicInteger(0)
+                val earlyExit = AtomicBoolean(false)
 
                 fun buildResultsArray(): JSONArray {
                     val arr = JSONArray()
@@ -354,10 +418,10 @@ object AetherConfigForge {
                     return arr
                 }
 
-                fun probeSingleRecipe(recipe: ForgedRecipe, slotIdx: Int) {
-                    if (!running.get()) return
-                    val port = SLOT_PORTS[slotIdx % SLOT_PORTS.size]
-                    val slotDir = prepareSlotStateDir(appCtx, stateDir, slotIdx % SLOT_PORTS.size)
+                fun probeSingleRecipe(recipe: ForgedRecipe, slotIdx: Int, shouldCancel: AtomicBoolean) {
+                    if (!running.get() || shouldCancel.get()) return
+                    val port = SLOT_PORTS[slotIdx]
+                    val slotDir = prepareSlotStateDir(appCtx, stateDir, slotIdx)
                     var discoveredEdge = recipe.config.peer
                     var lastErrLine = ""
 
@@ -374,6 +438,7 @@ object AetherConfigForge {
                         EndpointScanner.startBinaryWithFallback(appCtx, "aether", cmd, slotDir, extraEnv = aetherEnv)
                     } catch (t: Throwable) {
                         VpnStateStore.appendLog("[Aether-Forge] خطا در اجرای ${recipe.title}: ${t.message}")
+                        completedCount.incrementAndGet()
                         return
                     }
                     activeProcesses.add(proc)
@@ -388,7 +453,7 @@ object AetherConfigForge {
                                     if (m1.find()) discoveredEdge = m1.group(1) ?: discoveredEdge
                                     val m2 = P_EDGE.matcher(l)
                                     if (m2.find()) discoveredEdge = m2.group(1) ?: discoveredEdge
-                                    if (l.contains("ERROR", ignoreCase = true) || l.contains("WARN", ignoreCase = true) || l.contains("status: 400")) {
+                                    if (l.contains("ERROR", true) || l.contains("WARN", true) || l.contains("status: 400")) {
                                         lastErrLine = l.takeLast(140)
                                     }
                                 }
@@ -397,21 +462,23 @@ object AetherConfigForge {
                     }.apply { isDaemon = true; start() }
 
                     var latencyMs = -1
+                    val deadlineMs = SystemClock.elapsedRealtime() + recipe.waitSec * 1000L
+                    var delayMs = 150L
                     try {
-                        for (sec in 1..recipe.waitSec) {
-                            if (!running.get() || !proc.isAlive) break
-                            try { Thread.sleep(1000L) } catch (_: InterruptedException) { break }
+                        while (running.get() && !shouldCancel.get() && proc.isAlive && SystemClock.elapsedRealtime() < deadlineMs) {
                             if (isLocalPortOpen(port)) {
-                                val ms = EndpointScanner.probeSocksLatencyMs(port, 4000)
+                                val ms = EndpointScanner.probeSocksLatencyMs(port, 2000)
                                 if (ms > 0) {
                                     latencyMs = ms
                                     break
                                 }
                             }
+                            try { Thread.sleep(delayMs) } catch (_: InterruptedException) { break }
+                            delayMs = if (delayMs < 250L) 250L else 400L
                         }
                     } finally {
-                        killProcess(proc)
-                        try { logDrain.join(200) } catch (_: Throwable) {}
+                        killProcessForSlotRelease(proc)
+                        try { logDrain.join(120) } catch (_: Throwable) {}
                     }
 
                     val doneNow = completedCount.incrementAndGet()
@@ -420,31 +487,36 @@ object AetherConfigForge {
                     if (latencyMs > 0) {
                         val finalPeer = discoveredEdge.ifBlank { recipe.config.peer }
                         if (finalPeer.contains(":")) {
-                            EndpointScanner.recordWarmEndpoint(appCtx, finalPeer)
+                            if (recipe.config.protocol == "wg") {
+                                EndpointScanner.recordWgWarmEndpoint(appCtx, finalPeer)
+                            } else {
+                                EndpointScanner.recordWarmEndpoint(appCtx, finalPeer)
+                            }
                         }
                         val finalCfg = recipe.config.copy(
                             peer = finalPeer,
                             selectedNodeLabel = if (finalPeer.isNotBlank()) "${recipe.title} ($finalPeer)" else recipe.title
                         )
-                        val shareLink = finalCfg.toShareLink()
-                        val sub = if (recipe.autoScan && finalPeer.isNotBlank()) {
-                            "IP تازه کشف‌شده: $finalPeer"
-                        } else {
-                            recipe.subtitle
-                        }
                         val res = ForgedResult(
                             id = recipe.id,
                             title = recipe.title,
-                            subtitle = sub,
+                            subtitle = if (recipe.autoScan && finalPeer.isNotBlank()) "IP تازه: $finalPeer" else recipe.subtitle,
                             pingMs = latencyMs,
                             endpoint = finalPeer,
-                            shareLink = shareLink,
+                            shareLink = finalCfg.toShareLink(),
                             config = finalCfg
                         )
                         forgedMap[res.id] = res
                         foundList.add(res)
-                        VpnStateStore.appendLog("[Aether-Forge] ✅ کانفیگ سالم: ${res.title} (${finalPeer.ifBlank { "Auto" }}) — ${latencyMs}ms")
-                    } else {
+                        VpnStateStore.appendLog("[Aether-Forge] ✅ ${res.title} (${finalPeer.ifBlank { "Auto" }}) — ${latencyMs}ms")
+
+                        val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
+                        if (!recipe.isHeavy && fastWins >= EARLY_EXIT_FAST_COUNT) {
+                            shouldCancel.set(true)
+                            earlyExit.set(true)
+                            killAllActiveProcessesAsync()
+                        }
+                    } else if (!shouldCancel.get()) {
                         val reason = if (lastErrLine.isNotBlank()) " ($lastErrLine)" else ""
                         VpnStateStore.appendLog("[Aether-Forge] ❌ ${recipe.title} پاسخ نداد$reason")
                     }
@@ -455,49 +527,57 @@ object AetherConfigForge {
                             .put("total", totalPlanned)
                             .put("isp", isp.displayName)
                             .put("results", buildResultsArray())
-                            .put("message", "⚡ تست موازی توربو ($doneNow از $totalPlanned) — پیدا شده: ${foundList.size} مورد...")
+                            .put("message", "⚡ صف پویا ($doneNow از $totalPlanned) — فعال: ${foundList.size} مورد...")
                     )
                 }
 
-                fun runWaveParallel(wave: List<ForgedRecipe>, concurrency: Int) {
+                fun runWaveDynamic(wave: List<ForgedRecipe>, concurrency: Int, stopOnThreshold: Boolean) {
                     if (wave.isEmpty() || !running.get()) return
-                    val batchSize = concurrency.coerceIn(1, SLOT_PORTS.size)
-                    val chunks = wave.chunked(batchSize)
-                    for (chunk in chunks) {
-                        if (!running.get()) break
-                        val exec = Executors.newFixedThreadPool(chunk.size)
-                        try {
-                            val futures = chunk.mapIndexed { slotIdx, rec ->
-                                exec.submit { probeSingleRecipe(rec, slotIdx) }
-                            }
-                            for (f in futures) {
-                                try { f.get() } catch (_: Throwable) {}
-                            }
-                        } finally {
-                            exec.shutdownNow()
+                    val poolSize = concurrency.coerceIn(1, SLOT_PORTS.size).coerceAtMost(wave.size)
+                    val freeSlots = LinkedBlockingQueue<Int>()
+                    for (s in 0 until poolSize) freeSlots.offer(s)
+                    val exec = Executors.newFixedThreadPool(poolSize)
+                    val cs = ExecutorCompletionService<Unit>(exec)
+                    val waveCancel = AtomicBoolean(false)
+                    val submitted = mutableListOf<Future<Unit>>()
+                    try {
+                        for (rec in wave) {
+                            submitted.add(
+                                cs.submit<Unit> {
+                                    if (!running.get() || waveCancel.get()) return@submit
+                                    val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@submit }
+                                    try {
+                                        probeSingleRecipe(rec, slot, waveCancel)
+                                    } finally {
+                                        freeSlots.offer(slot)
+                                    }
+                                }
+                            )
                         }
+                        for (i in submitted.indices) {
+                            if (!running.get() || (stopOnThreshold && waveCancel.get())) {
+                                waveCancel.set(true)
+                                submitted.forEach { it.cancel(true) }
+                                killAllActiveProcessesAsync()
+                                break
+                            }
+                            try { cs.take() } catch (_: Throwable) { break }
+                        }
+                    } finally {
+                        waveCancel.set(true)
+                        submitted.forEach { it.cancel(true) }
+                        exec.shutdownNow()
                     }
                 }
 
-                VpnStateStore.appendLog("[Aether-Forge] ⚡ شروع حالت توربو (تست موازی 3تایی) روی ${isp.displayName}...")
-                onProgress(
-                    JSONObject()
-                        .put("step", 1)
-                        .put("total", totalPlanned)
-                        .put("isp", isp.displayName)
-                        .put("results", JSONArray())
-                        .put("message", "⚡ اجرای موازی ۳تایی کانفیگ‌های سریع اتر روی ${isp.displayName}...")
-                )
+                VpnStateStore.appendLog("[Aether-Forge] ⚡ شروع حالت Turbo+ ($fastSlots اسلات پویا) روی ${isp.displayName}...")
+                runWaveDynamic(fastWave, fastSlots, stopOnThreshold = true)
 
-                // Optimization #1: Parallel Fast Wave (3 concurrent Aether workers)
-                runWaveParallel(fastWave, 3)
-
-                // Optimization #3: Smart Early-Exit — skip heavy wave if 2+ fast configs (<=600ms) already found!
-                val fastWinners = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
-                var earlyExited = false
-                if (running.get() && fastWinners >= EARLY_EXIT_FAST_COUNT) {
-                    earlyExited = true
-                    VpnStateStore.appendLog("[Aether-Forge] ⚡ توقف هوشمند (Early-Exit): $fastWinners کانفیگ سریع پیدا شد؛ مراحل سنگین رد شدند!")
+                val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
+                val skippedHeavy = fastWins >= EARLY_EXIT_FAST_COUNT
+                if (running.get() && skippedHeavy) {
+                    earlyExit.set(true)
+                    VpnStateStore.appendLog("[Aether-Forge] ⚡ توقف زودهنگام: $fastWins کانفیگ سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
                 } else if (running.get() && heavyWave.isNotEmpty()) {
                     onProgress(
                         JSONObject()
@@ -505,26 +585,24 @@ object AetherConfigForge {
                             .put("total", totalPlanned)
                             .put("isp", isp.displayName)
                             .put("results", buildResultsArray())
-                            .put("message", "⏳ بررسی موازی مسیرهای تکمیلی (سایفون و اسکن زنده)...")
+                            .put("message", "⏳ بررسی موازی مسیرهای تکمیلی (سایفون و اسکن زنده با $heavySlots اسلات)...")
                     )
-                    runWaveParallel(heavyWave, 2)
+                    runWaveDynamic(heavyWave, heavySlots, stopOnThreshold = false)
                 }
 
                 if (running.get()) {
                     val arr = buildResultsArray()
-                    val best = foundList.minByOrNull { it.pingMs }
-                    if (best != null) {
-                        // Optimization #5: Cache fastest winner for this ISP
+                    foundList.minByOrNull { it.pingMs }?.let { best ->
                         IspWinnerCache.recordWinner(appCtx, "forge", isp.ispKey, best.id)
                     }
                     if (arr.length() > 0) {
-                        val turboTag = if (earlyExited) " ⚡ توربو" else ""
+                        val tag = if (skippedHeavy || earlyExit.get()) " ⚡ توربو+" else ""
                         onDone(
                             JSONObject()
                                 .put("ok", true)
                                 .put("isp", isp.displayName)
                                 .put("results", arr)
-                                .put("message", "✅ ${arr.length()} کانفیگ سالم$turboTag برای ${isp.displayName} ساخته شد (مرتب‌شده از سریع‌ترین):")
+                                .put("message", "✅ ${arr.length()} کانفیگ سالم$tag برای ${isp.displayName} ساخته شد:")
                         )
                     } else {
                         onDone(
@@ -532,7 +610,7 @@ object AetherConfigForge {
                                 .put("ok", false)
                                 .put("isp", isp.displayName)
                                 .put("results", arr)
-                                .put("message", "در این لحظه هیچ کانفیگ اتر/سایفون روی ${isp.displayName} پاسخ نداد. کنسول زنده را بررسی کنید یا از لایه ۴ (Tor) استفاده کنید.")
+                                .put("message", "در این لحظه هیچ کانفیگی پاسخ نداد. کنسول زنده یا دکمه ساخت/تمدید اکانت WARP را بررسی کنید.")
                         )
                     }
                 }
@@ -543,9 +621,9 @@ object AetherConfigForge {
                         .put("message", "خطا در کانفیگ‌ساز اتر: ${t.message ?: "نامشخص"}")
                 )
             } finally {
-                killAllActiveProcesses()
+                killAllActiveProcessesAsync()
                 running.set(false)
             }
-        }.apply { name = "AetherConfigForgeTurbo"; isDaemon = true; start() }
+        }.apply { name = "AetherConfigForgeTurboPlus"; isDaemon = true; start() }
     }
 }

@@ -278,6 +278,7 @@ class MainActivity : AppCompatActivity() {
         autoFindAiRunning.set(false)
         AutoRescueEngine.stop()
         AetherConfigForge.stopForge()
+        WarpAccountManager.stop()
         try { bgExecutor.shutdownNow() } catch (_: Throwable) {}
         try { webView.destroy() } catch (_: Throwable) {}
         super.onDestroy()
@@ -789,7 +790,11 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startAutoRescue() {
-            // Stop active VPN once so headless probes measure the real underlying ISP directly
+            startAutoRescueFast(false)
+        }
+
+        @JavascriptInterface
+        fun startAutoRescueFast(stopOnFirst: Boolean) {
             if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
                 runOnUiThread {
                     try {
@@ -801,9 +806,103 @@ class MainActivity : AppCompatActivity() {
             }
             AutoRescueEngine.startRescue(
                 context = this@MainActivity,
+                stopOnFirstWin = stopOnFirst,
                 onProgress = { obj -> emitJsEvent("auto_rescue_progress", obj) },
                 onDone = { obj -> emitJsEvent("auto_rescue_done", obj) }
             )
+        }
+
+        @JavascriptInterface
+        fun getWgWarmPoolList(): String = EndpointScanner.getWgWarmPoolJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun selectWgWarmEndpoint(ep: String): String {
+            val norm = EndpointScanner.normalizeWgEndpointInput(ep)
+                ?: return JSONObject().put("ok", false).put("message", "فرمت IP:Port وایرگارد معتبر نیست (مثال: 162.159.192.11:894)").toString()
+            EndpointScanner.recordWgWarmEndpoint(this@MainActivity, norm)
+            val cur = AetherConfig.load(this@MainActivity)
+            val updated = cur.copy(
+                activeEngine = "aether",
+                protocol = "wg",
+                transport = "h3",
+                noize = "aggressive",
+                peer = norm,
+                layer1AetherTcpCleanIp = false,
+                selectedNodeLabel = "WARP WireGuard ($norm)"
+            )
+            AetherConfig.save(this@MainActivity, updated)
+            return JSONObject()
+                .put("ok", true)
+                .put("peer", norm)
+                .put("config", updated.toJson())
+                .put("message", "✅ اندپوینت UDP وایرگارد اعمال شد: $norm")
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun addWgWarmEndpointManual(ep: String): String {
+            val norm = EndpointScanner.normalizeWgEndpointInput(ep)
+                ?: return JSONObject().put("ok", false).put("message", "فرمت معتبر نیست (مثال: 162.159.192.11:894)").toString()
+            EndpointScanner.recordWgWarmEndpoint(this@MainActivity, norm)
+            return JSONObject().put("ok", true).put("message", "✅ به استخر UDP وایرگارد اضافه شد: $norm").toString()
+        }
+
+        @JavascriptInterface
+        fun removeWgWarmEndpoint(ep: String): String {
+            EndpointScanner.removeWgWarmEndpoint(this@MainActivity, ep)
+            return JSONObject().put("ok", true).put("message", "اندپوینت UDP حذف شد.").toString()
+        }
+
+        @JavascriptInterface
+        fun getWarpAccountStatus(): String = WarpAccountManager.getStatusJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun startWarpAccountAction(mode: String) {
+            val safeMode = when (mode) {
+                "renew_wg", "renew_all", "ensure" -> mode
+                else -> "ensure"
+            }
+            WarpAccountManager.provisionOrRenew(
+                context = this@MainActivity,
+                mode = safeMode,
+                onProgress = { obj -> emitJsEvent("warp_account_progress", obj) },
+                onDone = { obj -> emitJsEvent("warp_account_done", obj) }
+            )
+        }
+
+        @JavascriptInterface
+        fun stopWarpAccountAction() {
+            WarpAccountManager.stop()
+            emitJsEvent("warp_account_done", JSONObject().put("ok", false).put("stopped", true).put("message", "عملیات اکانت WARP متوقف شد."))
+        }
+
+        @JavascriptInterface
+        fun exportWireGuardConf(): String {
+            val (ok, payload) = WarpAccountManager.exportWireGuardConf(this@MainActivity)
+            return JSONObject()
+                .put("ok", ok)
+                .put("conf", if (ok) payload else "")
+                .put("message", if (ok) "✅ کانفیگ [Interface] وایرگارد آماده کپی است." else payload)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun addWarpWgToSubs(): String {
+            val ep = EndpointScanner.getWgWarmPool(this@MainActivity).firstOrNull() ?: "162.159.192.11:894"
+            val wgCfg = AetherConfig.load(this@MainActivity).copy(
+                activeEngine = "aether",
+                protocol = "wg",
+                transport = "h3",
+                peer = ep,
+                noize = "aggressive",
+                fragment = false,
+                ech = false,
+                psiphon = "off",
+                tor = "off",
+                layer1AetherTcpCleanIp = false
+            )
+            val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, wgCfg, "WARP WireGuard Aggressive ($ep)")
+            return JSONObject().put("ok", true).put("message", "✅ در لیست اشتراک‌ها ذخیره شد: ${node.name}").toString()
         }
 
         @JavascriptInterface
@@ -992,6 +1091,18 @@ class MainActivity : AppCompatActivity() {
                     optionId == "psiphon_only" -> {
                         val pCfg = cur.copy(activeEngine = "aether", psiphon = "only", psiphonMode = "auto", region = "", tor = "off")
                         val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, pCfg, "Aether + Psiphon (Auto)")
+                        JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
+                    }
+                    optionId == "warp_wg_over_masque" -> {
+                        val bestEp = EndpointScanner.getWarmPool(this@MainActivity).firstOrNull() ?: "162.159.198.231:443"
+                        val wmCfg = cur.copy(activeEngine = "aether", protocol = "wg-over-masque", transport = "h2", peer = bestEp, sni = "cloudflareaccess.com", noize = "firewall", fragment = false, ech = false, psiphon = "off", tor = "off", layer1AetherTcpCleanIp = true)
+                        val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, wmCfg, "WARP WG-over-MASQUE ($bestEp)")
+                        JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
+                    }
+                    optionId == "warp_wg_aggressive" -> {
+                        val wgEp = EndpointScanner.getWgWarmPool(this@MainActivity).firstOrNull() ?: "162.159.192.11:894"
+                        val wgCfg = cur.copy(activeEngine = "aether", protocol = "wg", transport = "h3", peer = wgEp, noize = "aggressive", fragment = false, ech = false, psiphon = "off", tor = "off", layer1AetherTcpCleanIp = false)
+                        val node = SubscriptionManager.saveAetherConfigAsNode(this@MainActivity, wgCfg, "WARP WireGuard Aggressive ($wgEp)")
                         JSONObject().put("ok", true).put("message", "✅ به لیست اشتراک‌ها اضافه شد: ${node.name}").toString()
                     }
                     optionId == "layer4_tor" -> {
