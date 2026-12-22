@@ -123,10 +123,16 @@ object SubscriptionManager {
     const val TOP100_SUB_URL = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt"
 
     fun ensureDefaultFreeSubs(context: Context) {
-        // Security policy: third-party subscriptions are never added automatically.
-        // Only mark the one-time migration as done; users add sources explicitly.
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (sp.getBoolean("seeded_free_subs_v9", false)) return
+        val existing = loadSourcesInternal(context)
+        if (existing.none { it.url == PATTERNIHA_SUB_URL }) {
+            existing.add(0, SubSource(PATTERNIHA_SUB_ID, "Patterniha-F (عمومی / اختیاری)", PATTERNIHA_SUB_URL, enabled = false))
+        }
+        if (existing.none { it.url == TOP100_SUB_URL }) {
+            existing.add(SubSource(TOP100_SUB_ID, "Top 100 (عمومی / اختیاری)", TOP100_SUB_URL, enabled = false))
+        }
+        saveSources(context, existing)
         sp.edit().putBoolean("seeded_free_subs_v9", true).apply()
     }
 
@@ -299,7 +305,7 @@ object SubscriptionManager {
 
     fun addAndFetchSubscription(context: Context, name: String, url: String): Pair<Boolean, String> {
         val cleanUrl = url.trim()
-        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+        if (!cleanUrl.startsWith("https://")) {
             return Pair(false, "لینک اشتراک باید با http:// یا https:// شروع شود.")
         }
         val cleanName = name.trim().ifEmpty { Uri.parse(cleanUrl).host ?: "اشتراک جدید" }

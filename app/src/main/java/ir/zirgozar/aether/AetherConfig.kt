@@ -58,10 +58,6 @@ data class AetherConfig(
     val zeroTraceDisconnect: Boolean = false,
     val pureSingleCore: Boolean = false,
     val uiMode: String = "pro",
-    val scheduleEnabled: Boolean = false,   // connect/disconnect on a daily time window
-    val scheduleStartMin: Int = 480,        // minute of day to connect (480 = 08:00)
-    val scheduleStopMin: Int = 1380,        // minute of day to disconnect (1380 = 23:00)
-    val capEnforce: Boolean = false,        // disconnect when the daily data cap is reached
     val appLang: String = "fa",
     val smartWaterfall: Boolean = true,
     val ispAutoTune: Boolean = true,
@@ -120,10 +116,6 @@ data class AetherConfig(
             put("aiMode", aiMode)
             put("smartSleep", smartSleep)
             put("dailyDataCapMb", dailyDataCapMb)
-            put("scheduleEnabled", scheduleEnabled)
-            put("scheduleStartMin", scheduleStartMin)
-            put("scheduleStopMin", scheduleStopMin)
-            put("capEnforce", capEnforce)
             put("ultraEcoAuto", ultraEcoAuto)
             put("ghostDetector", ghostDetector)
             put("zeroTraceDisconnect", zeroTraceDisconnect)
@@ -213,7 +205,7 @@ data class AetherConfig(
         if (fragment) cmd.add("--fragment")
         if (ech) { cmd.add("--ech"); cmd.add("auto"); cmd.add("--ech-dns"); cmd.add("udp://8.8.8.8") }
         if (quickReconnect && !forceScanOnly) cmd.add("--quick-reconnect") else cmd.add("--no-quick-reconnect")
-        if (sni.isNotBlank() && protocol in listOf("masque", "wg-over-masque", "mim")) {
+        if (sni.isNotBlank() && !sni.trim().startsWith("-") && protocol in listOf("masque", "wg-over-masque", "mim")) {
             cmd.add("--masque-sni"); cmd.add(sni.trim())
         }
         val ciphers = when (fingerprint) {
@@ -253,14 +245,14 @@ data class AetherConfig(
             }
         }
 
-        if (!forceScanOnly && peer.isNotBlank()) {
+        if (!forceScanOnly && peer.isNotBlank() && !peer.trim().startsWith("-")) {
             when (protocol) {
                 "gool" -> { cmd.add("--wiw-outer"); cmd.add(peer) }
                 "mim" -> { cmd.add("--mim-outer"); cmd.add(peer) }
                 else -> { cmd.add("--peer"); cmd.add(peer) }
             }
         }
-        if (!forceScanOnly && innerPeer.isNotBlank()) {
+        if (!forceScanOnly && innerPeer.isNotBlank() && !innerPeer.trim().startsWith("-")) {
             when (protocol) {
                 "wg-over-masque" -> { cmd.add("--gool-peer"); cmd.add(innerPeer) }
                 "gool" -> { cmd.add("--wiw-inner"); cmd.add(innerPeer) }
@@ -283,7 +275,7 @@ data class AetherConfig(
         fun load(context: Context): AetherConfig {
             val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val savedRepo = sp.getString("githubRepo", DEFAULT_GITHUB_REPO) ?: DEFAULT_GITHUB_REPO
-            val cleanRepo = savedRepo
+            val cleanRepo = if (savedRepo.contains("removed-legacy-id")) DEFAULT_GITHUB_REPO else savedRepo
             return AetherConfig(
                 activeEngine = sp.getString("activeEngine", "aether") ?: "aether",
                 customNodeLink = sp.getString("customNodeLink", "") ?: "",
@@ -332,10 +324,6 @@ data class AetherConfig(
                 aiMode = sp.getBoolean("aiMode", true),
                 smartSleep = sp.getBoolean("smartSleep", true),
                 dailyDataCapMb = sp.getInt("dailyDataCapMb", 0),
-                scheduleEnabled = sp.getBoolean("scheduleEnabled", false),
-                scheduleStartMin = sp.getInt("scheduleStartMin", 480),
-                scheduleStopMin = sp.getInt("scheduleStopMin", 1380),
-                capEnforce = sp.getBoolean("capEnforce", false),
                 ultraEcoAuto = sp.getBoolean("ultraEcoAuto", true),
                 ghostDetector = sp.getBoolean("ghostDetector", true),
                 zeroTraceDisconnect = sp.getBoolean("zeroTraceDisconnect", false),
@@ -353,7 +341,6 @@ data class AetherConfig(
         }
 
         fun save(context: Context, cfg: AetherConfig) {
-            ScheduleManager.arm(context, cfg)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString("activeEngine", cfg.activeEngine)
                 .putString("customNodeLink", cfg.customNodeLink)
@@ -402,10 +389,6 @@ data class AetherConfig(
                 .putBoolean("aiMode", cfg.aiMode)
                 .putBoolean("smartSleep", cfg.smartSleep)
                 .putInt("dailyDataCapMb", cfg.dailyDataCapMb)
-                .putBoolean("scheduleEnabled", cfg.scheduleEnabled)
-                .putInt("scheduleStartMin", cfg.scheduleStartMin)
-                .putInt("scheduleStopMin", cfg.scheduleStopMin)
-                .putBoolean("capEnforce", cfg.capEnforce)
                 .putBoolean("ultraEcoAuto", cfg.ultraEcoAuto)
                 .putBoolean("ghostDetector", cfg.ghostDetector)
                 .putBoolean("zeroTraceDisconnect", cfg.zeroTraceDisconnect)
@@ -472,10 +455,6 @@ data class AetherConfig(
                 aiMode = j.optBoolean("aiMode", true),
                 smartSleep = j.optBoolean("smartSleep", true),
                 dailyDataCapMb = j.optInt("dailyDataCapMb", 0).coerceAtLeast(0),
-                scheduleEnabled = j.optBoolean("scheduleEnabled", false),
-                scheduleStartMin = j.optInt("scheduleStartMin", 480).coerceIn(0, 1439),
-                scheduleStopMin = j.optInt("scheduleStopMin", 1380).coerceIn(0, 1439),
-                capEnforce = j.optBoolean("capEnforce", false),
                 ultraEcoAuto = j.optBoolean("ultraEcoAuto", true),
                 ghostDetector = j.optBoolean("ghostDetector", true),
                 zeroTraceDisconnect = j.optBoolean("zeroTraceDisconnect", false),

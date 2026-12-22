@@ -94,53 +94,14 @@ object CoreManager {
         return arr.toString()
     }
 
-    // Runtime download-and-execute of native cores is disabled: the downloaded binary has no
-    // checksum or signature check. Cores ship inside the APK, pinned in ci/cores.lock.
-    private const val RUNTIME_CORE_UPDATES_ENABLED = false
-
-    fun updateCoreFromGithub(context: Context, coreId: String): Pair<Boolean, String> {
-        if (!RUNTIME_CORE_UPDATES_ENABLED) {
-            return Pair(false, "به‌روزرسانی هسته از GitHub در این نسخه غیرفعال است؛ هسته‌های همراه برنامه (تأییدشده با checksum) استفاده می‌شوند.")
-        }
-        val spec = CORES.find { it.id == coreId } ?: return Pair(false, "هسته نامعتبر است")
-        val arm64 = isArm64()
-        val coresDir = getCoresDir(context)
-        val destFile = File(coresDir, spec.libName)
-        val tmpFile = File(coresDir, "${spec.id}.download")
-
-        return try {
-            val (latestTag, downloadUrl) = fetchLatestAsset(spec.repo, coreId, arm64)
-
-            downloadRaw(downloadUrl, tmpFile)
-
-            when (coreId) {
-                "xray", "xray_patterniha" -> extractFromZip(tmpFile, "xray", destFile)
-                "mihomo" -> extractFromGzip(tmpFile, destFile)
-                "aether" -> extractFromTarGz(tmpFile, "aether", destFile)
-                "singbox" -> extractFromTarGz(tmpFile, "sing-box", destFile)
-            }
-
-            tmpFile.delete()
-            destFile.setReadable(true, false)
-            destFile.setExecutable(true, false)
-
-            if (!canExecuteBinary(destFile, coreId)) {
-                destFile.delete()
-                return Pair(
-                    true,
-                    "آخرین نسخه در گیت‌هاب: $latestTag است. (محدودیت امنیتی اندروید ۱۴ اجازه اجرای مستقیم فایل از حافظه داخلی را نمی‌دهد؛ نسخه همراه برنامه فعال است و با Run workflow در گیت‌هاب به $latestTag آپدیت می‌شود.)"
-                )
-            }
-
-            context.getSharedPreferences("zirgozar_core_versions_v7", Context.MODE_PRIVATE)
-                .edit().putString("ver_$coreId", latestTag).apply()
-            Pair(true, "${spec.name} با موفقیت به نسخه $latestTag به‌روزرسانی شد.")
-        } catch (t: Throwable) {
-            tmpFile.delete()
-            Pair(false, "خطا در بررسی/آپدیت ${spec.name}: ${t.message}")
-        }
+    fun updateCoreFromGithub(@Suppress("UNUSED_PARAMETER") context: Context, coreId: String): Pair<Boolean, String> {
+        val spec = CORES.find { it.id == coreId }
+            ?: return Pair(false, "هسته درخواستی یافت نشد.")
+        return Pair(
+            true,
+            "برای حفظ امنیت زنجیره تأمین (H2) و سازگاری با اندروید ۱۴+، هسته ${spec.title} فقط همراه با بیلد امضاشده GitHub Actions (Auto Core-Watcher) به‌روزرسانی می‌شود."
+        )
     }
-
     private fun fetchLatestAsset(repo: String, coreId: String, arm64: Boolean): Pair<String, String> {
         val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000

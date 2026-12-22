@@ -79,14 +79,6 @@
         </receiver>
 
         <receiver
-            android:name=".WidgetToggleReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".ScheduleReceiver"
-            android:exported="false" />
-
-        <receiver
             android:name=".ZirgozarBootReceiver"
             android:exported="true">
             <intent-filter>

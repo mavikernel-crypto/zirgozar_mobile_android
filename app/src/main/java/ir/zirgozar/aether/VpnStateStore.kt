@@ -31,7 +31,7 @@ object VpnStateStore {
     private val logs = CopyOnWriteArrayList<String>()
     private val logSeq = AtomicLong(0L)
     private val liveConns = CopyOnWriteArrayList<LiveConnItem>()
-    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private val timeFmt = object : ThreadLocal<SimpleDateFormat>() { override fun initialValue() = SimpleDateFormat("HH:mm:ss", Locale.US) }
 
     fun appendLog(line: String) {
         if (line.isBlank()) return
@@ -49,7 +49,7 @@ object VpnStateStore {
     fun recordConnection(host: String, target: String) {
         val cleanHost = host.substringBefore(":").trim()
         if (cleanHost.isEmpty() || cleanHost == "127.0.0.1") return
-        val item = LiveConnItem(cleanHost, target.lowercase(Locale.US), timeFmt.format(Date()))
+        val item = LiveConnItem(cleanHost, target.lowercase(Locale.US), (timeFmt.get() ?: SimpleDateFormat("HH:mm:ss", Locale.US)).format(Date()))
         liveConns.add(0, item)
         while (liveConns.size > 60) liveConns.removeAt(liveConns.size - 1)
     }

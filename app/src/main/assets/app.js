@@ -455,10 +455,6 @@ function getFormPayload() {
     ghostDetector: document.getElementById('ghostDetector').checked,
     zeroTraceDisconnect: document.getElementById('zeroTraceDisconnect').checked,
     dailyDataCapMb: parseInt(document.getElementById('dailyDataCapMb').value || '0', 10) || 0,
-    scheduleEnabled: document.getElementById('scheduleEnabled').checked,
-    scheduleStartMin: toMinutes(document.getElementById('scheduleStart').value, 480),
-    scheduleStopMin: toMinutes(document.getElementById('scheduleStop').value, 1380),
-    capEnforce: document.getElementById('capEnforce').checked,
     autoFailover: document.getElementById('autoFailover').checked,
     ipv6Protect: document.getElementById('ipv6Protect').checked,
     autoUpdate24h: document.getElementById('autoUpdate24h').checked
@@ -505,10 +501,6 @@ function applyConfigToUi(cfg) {
   document.getElementById('ghostDetector').checked = cfg.ghostDetector !== false;
   document.getElementById('zeroTraceDisconnect').checked = !!cfg.zeroTraceDisconnect;
   document.getElementById('dailyDataCapMb').value = String(cfg.dailyDataCapMb || 0);
-  document.getElementById('scheduleEnabled').checked = !!cfg.scheduleEnabled;
-  document.getElementById('scheduleStart').value = fromMinutes(cfg.scheduleStartMin, 480);
-  document.getElementById('scheduleStop').value = fromMinutes(cfg.scheduleStopMin, 1380);
-  document.getElementById('capEnforce').checked = !!cfg.capEnforce;
   document.getElementById('mihomoConfig').value = cfg.mihomoConfig || '';
   document.getElementById('protocol').value = cfg.protocol || 'masque';
   document.getElementById('transport').value = cfg.transport || 'h2';
@@ -557,19 +549,6 @@ function onProtoChange() {
   else { if (nz.value === 'balanced' || nz.value === 'aggressive') nz.value = 'firewall'; }
   updateActiveBadge();
   saveForm();
-}
-
-/* "HH:MM" <-> minute-of-day for the schedule window inputs. */
-function toMinutes(hhmm, fallback) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ''));
-  if (!m) return fallback;
-  const h = parseInt(m[1], 10), min = parseInt(m[2], 10);
-  if (h > 23 || min > 59) return fallback;
-  return h * 60 + min;
-}
-function fromMinutes(total, fallback) {
-  const n = Number.isInteger(total) && total >= 0 && total < 1440 ? total : fallback;
-  return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 }
 
 function saveForm(notify) {

@@ -10,7 +10,6 @@ class ZirgozarBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val cfg = AetherConfig.load(context)
-        ScheduleManager.arm(context, cfg)
         if (!cfg.startOnBoot) return
         if (cfg.proxyOnly || VpnService.prepare(context) == null) {
             try {
