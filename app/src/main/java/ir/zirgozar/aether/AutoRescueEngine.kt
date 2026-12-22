@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 object AutoRescueEngine {
 
-    private val RESCUE_PORTS = intArrayOf(10851, 10855, 10859, 10863, 10867)
+    val RESCUE_PORTS = intArrayOf(10851, 10855, 10859, 10863, 10867)
     private const val EARLY_EXIT_FAST_COUNT = 2
     private const val EARLY_EXIT_MAX_PING_MS = 1200
 

@@ -245,7 +245,7 @@ object EndpointScanner {
             ioSock = activeSock
 
             // 5. Send lightweight HTTP HEAD request
-            val httpReq = "HEAD $httpPath HTTP/1.1\r\nHost: $targetHost\r\nUser-Agent: Soomali/14.3\r\nConnection: close\r\n\r\n"
+            val httpReq = "HEAD $httpPath HTTP/1.1\r\nHost: $targetHost\r\nUser-Agent: Soomali/14.4\r\nConnection: close\r\n\r\n"
             activeSock.getOutputStream().write(httpReq.toByteArray(Charsets.US_ASCII))
             activeSock.getOutputStream().flush()
 

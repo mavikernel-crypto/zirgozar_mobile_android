@@ -248,4 +248,51 @@ class ZirgozarUnitTest {
         assertTrue(cmd.contains("--h3"))
         assertFalse(cmd.contains("--h2"))
     }
+
+    @Test
+    fun testWarpMatrixCoversAllModesAndSeparatesTcpUdp() {
+        val recipes = AetherConfigForge.buildMatrixRecipesPure(
+            base = AetherConfig(ech = true, fingerprint = "firefox"),
+            ispDisplayName = "MCI",
+            cachedWinnerId = "forge_wg_over_masque_h2",
+            hasPsiphon = true,
+            reachableCleanIps = listOf("162.159.198.231:443", "162.159.192.11:2408", "162.159.198.175:443"),
+            wgUdpEndpoints = listOf("162.159.192.11:894", "162.159.192.11:2408", "162.159.192.1:500", "162.159.198.231:443")
+        )
+        // Cached ISP winner must be promoted to index 0
+        assertEquals("forge_wg_over_masque_h2", recipes.first().id)
+
+        val ids = recipes.map { it.id }.toSet()
+        assertTrue(ids.contains("forge_h2_clean_0"))
+        assertTrue(ids.contains("forge_h2_frag"))
+        assertTrue(ids.contains("forge_wg_over_masque_h2"))
+        assertTrue(ids.contains("forge_wg_over_masque_h3"))
+        assertTrue(ids.contains("forge_mim_h2"))
+        assertTrue(ids.contains("forge_h3_0"))
+        assertTrue(ids.contains("forge_wg_udp_0"))
+        assertTrue(ids.contains("forge_wg_udp_1"))
+        assertTrue(ids.contains("forge_wg_udp_bal"))
+        assertTrue(ids.contains("forge_h2_autoscan"))
+        assertTrue(ids.contains("forge_aether_psiphon_chain"))
+
+        // Clean baseline: ECH must be disabled and TCP/UDP pools strictly separated
+        for (r in recipes) {
+            assertFalse(r.config.ech)
+            if (r.config.protocol == "wg") {
+                assertTrue(SurvivalLayersManager.isWireGuardRange(r.config.peer))
+            } else if (r.config.peer.isNotBlank()) {
+                assertFalse(SurvivalLayersManager.isWireGuardRange(r.config.peer))
+            }
+        }
+    }
+
+    @Test
+    fun testZeroPortCollisionBetweenForgeRescueAndWarpAccount() {
+        val forgeAll = AetherConfigForge.SLOT_PORTS.flatMap { listOf(it, it + 2) }.toSet()
+        val rescueAll = AutoRescueEngine.RESCUE_PORTS.flatMap { listOf(it, it + 2) }.toSet()
+        val warpAccountPorts = setOf(10871, 10873, 10875)
+        assertTrue(forgeAll.intersect(rescueAll).isEmpty())
+        assertTrue(forgeAll.intersect(warpAccountPorts).isEmpty())
+        assertTrue(rescueAll.intersect(warpAccountPorts).isEmpty())
+    }
 }

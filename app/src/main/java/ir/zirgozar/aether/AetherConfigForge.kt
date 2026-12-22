@@ -9,6 +9,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorCompletionService
@@ -22,9 +23,12 @@ import java.util.regex.Pattern
 
 object AetherConfigForge {
 
-    private val SLOT_PORTS = intArrayOf(10831, 10835, 10839, 10843, 10847)
+    // 5 non-colliding ports spaced by 4 (auxPort = socksPort + 2).
+    // Strictly isolated from AutoRescueEngine (10851..10867) and WarpAccountManager (10871/10873).
+    val SLOT_PORTS = intArrayOf(10831, 10835, 10839, 10843, 10847)
     private const val EARLY_EXIT_FAST_COUNT = 2
     private const val EARLY_EXIT_MAX_PING_MS = 1200
+    private const val MIN_VALID_ACCOUNT_BYTES = 32L
 
     private val running = AtomicBoolean(false)
     private val activeProcesses = CopyOnWriteArrayList<Process>()
@@ -105,10 +109,14 @@ object AetherConfigForge {
         return slotDir
     }
 
-    fun buildRecipes(
-        context: Context,
+    /**
+     * Pure JVM-testable matrix builder covering ALL WARP & WireGuard modes with strict
+     * TCP/443 vs UDP endpoint separation.
+     */
+    fun buildMatrixRecipesPure(
         base: AetherConfig,
-        isp: IspTuner.IspProfile,
+        ispDisplayName: String,
+        cachedWinnerId: String?,
         hasPsiphon: Boolean,
         reachableCleanIps: List<String>,
         wgUdpEndpoints: List<String>
@@ -120,9 +128,13 @@ object AetherConfigForge {
             .take(3)
         val primaryIp = cleanIps.firstOrNull() ?: "162.159.198.231:443"
 
-        val wgPool = wgUdpEndpoints.map { it.trim() }.filter { it.contains(":") }.distinct()
+        val wgPool = wgUdpEndpoints
+            .map { it.trim() }
+            .filter { it.contains(":") && SurvivalLayersManager.isWireGuardRange(it) }
+            .distinct()
         val wgPrimary = wgPool.getOrNull(0) ?: "162.159.192.11:894"
-        val wgAlt = wgPool.getOrNull(1) ?: "162.159.192.11:2408"
+        val wgAlt1 = wgPool.getOrNull(1) ?: "162.159.192.11:2408"
+        val wgAlt2 = wgPool.getOrNull(2) ?: "162.159.192.1:500"
 
         val cleanBase = base.copy(
             activeEngine = "aether",
@@ -139,11 +151,12 @@ object AetherConfigForge {
         val fastRecipes = mutableListOf<ForgedRecipe>()
         val heavyRecipes = mutableListOf<ForgedRecipe>()
 
+        // 1. Standard MASQUE H2 (TCP/443) on top 2 pre-filtered clean IPs
         cleanIps.take(2).forEachIndexed { idx, ep ->
             fastRecipes.add(
                 ForgedRecipe(
                     id = "forge_h2_clean_$idx",
-                    title = "Aether MASQUE H2 #${idx + 1}",
+                    title = "WARP MASQUE H2 #${idx + 1}",
                     subtitle = "$ep • TCP/443 • استاندارد",
                     waitSec = 9,
                     config = cleanBase.copy(
@@ -153,12 +166,13 @@ object AetherConfigForge {
                         sni = "cloudflareaccess.com",
                         fragment = false,
                         layer1AetherTcpCleanIp = true,
-                        selectedNodeLabel = "Aether H2 ($ep)"
+                        selectedNodeLabel = "WARP MASQUE H2 ($ep)"
                     )
                 )
             )
         }
 
+        // 2. WG-over-MASQUE H2 (Dual-layer WARP over TCP/443)
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_wg_over_masque_h2",
@@ -178,6 +192,7 @@ object AetherConfigForge {
             )
         )
 
+        // 3. Double MASQUE (MIM H2)
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_mim_h2",
@@ -197,10 +212,11 @@ object AetherConfigForge {
             )
         )
 
+        // 4. MASQUE H2 + Fragment (DPI-hardened for strict SNI filtering)
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_h2_frag",
-                title = "Aether MASQUE H2 (ضد DPI)",
+                title = "WARP MASQUE H2 (ضد DPI)",
                 subtitle = "$primaryIp • Fragment فعال",
                 waitSec = 9,
                 config = cleanBase.copy(
@@ -210,16 +226,17 @@ object AetherConfigForge {
                     sni = "cloudflareaccess.com",
                     fragment = true,
                     layer1AetherTcpCleanIp = true,
-                    selectedNodeLabel = "Aether H2 Fragment ($primaryIp)"
+                    selectedNodeLabel = "WARP H2 Fragment ($primaryIp)"
                 )
             )
         )
 
+        // 5. MASQUE H3 (QUIC/UDP 443)
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_h3_0",
-                title = "Aether MASQUE H3 (QUIC)",
-                subtitle = "$primaryIp • UDP/443 • ${isp.displayName}",
+                title = "WARP MASQUE H3 (QUIC)",
+                subtitle = "$primaryIp • UDP/443 • $ispDisplayName",
                 waitSec = 8,
                 config = cleanBase.copy(
                     protocol = "masque",
@@ -228,15 +245,36 @@ object AetherConfigForge {
                     sni = "cloudflareaccess.com",
                     fragment = false,
                     layer1AetherTcpCleanIp = false,
-                    selectedNodeLabel = "Aether H3 QUIC ($primaryIp)"
+                    selectedNodeLabel = "WARP H3 QUIC ($primaryIp)"
                 )
             )
         )
 
+        // 6. WG-over-MASQUE H3 (Fast UDP dual-layer when QUIC is open)
+        fastRecipes.add(
+            ForgedRecipe(
+                id = "forge_wg_over_masque_h3",
+                title = "WG روی MASQUE (H3 سریع)",
+                subtitle = "$primaryIp • دولایه UDP/443",
+                waitSec = 9,
+                config = cleanBase.copy(
+                    protocol = "wg-over-masque",
+                    transport = "h3",
+                    peer = primaryIp,
+                    sni = "cloudflareaccess.com",
+                    noize = "firewall",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "WARP WG-over-MASQUE H3 ($primaryIp)"
+                )
+            )
+        )
+
+        // 7. Pure WireGuard + Noize Aggressive (Alternate Cloudflare UDP ports #1 & #2)
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_wg_udp_0",
-                title = "WireGuard + Noize Aggressive #1",
+                title = "WireGuard Aggressive #1",
                 subtitle = "$wgPrimary • پورت مخفی UDP کلودفلر",
                 waitSec = 9,
                 config = cleanBase.copy(
@@ -253,26 +291,66 @@ object AetherConfigForge {
         fastRecipes.add(
             ForgedRecipe(
                 id = "forge_wg_udp_1",
-                title = "WireGuard + Noize Aggressive #2",
-                subtitle = "$wgAlt • پورت جایگزین UDP کلودفلر",
+                title = "WireGuard Aggressive #2",
+                subtitle = "$wgAlt1 • پورت جایگزین UDP کلودفلر",
                 waitSec = 9,
                 config = cleanBase.copy(
                     protocol = "wg",
                     transport = "h3",
-                    peer = wgAlt,
+                    peer = wgAlt1,
                     noize = "aggressive",
                     fragment = false,
                     layer1AetherTcpCleanIp = false,
-                    selectedNodeLabel = "WARP WireGuard Aggressive ($wgAlt)"
+                    selectedNodeLabel = "WARP WireGuard Aggressive ($wgAlt1)"
                 )
             )
         )
 
+        // 8. Pure WireGuard + Noize Balanced (Alternate Cloudflare UDP port #3)
+        fastRecipes.add(
+            ForgedRecipe(
+                id = "forge_wg_udp_bal",
+                title = "WireGuard Balanced #3",
+                subtitle = "$wgAlt2 • UDP متعادل و کم‌مصرف",
+                waitSec = 9,
+                config = cleanBase.copy(
+                    protocol = "wg",
+                    transport = "h3",
+                    peer = wgAlt2,
+                    noize = "balanced",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "WARP WireGuard Balanced ($wgAlt2)"
+                )
+            )
+        )
+
+        // Wave 2 (Complementary): Live Auto-Scan + Psiphon Chain + Psiphon Standalone
+        heavyRecipes.add(
+            ForgedRecipe(
+                id = "forge_h2_autoscan",
+                title = "WARP H2 (شکار IP تازه)",
+                subtitle = "اسکن زنده اندپوینت روی $ispDisplayName",
+                waitSec = 14,
+                config = cleanBase.copy(
+                    protocol = "masque",
+                    transport = "h2",
+                    scan = "fast",
+                    peer = "",
+                    sni = "cloudflareaccess.com",
+                    fragment = false,
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "WARP H2 Auto-Edge"
+                ),
+                autoScan = true,
+                isHeavy = true
+            )
+        )
         if (hasPsiphon) {
             heavyRecipes.add(
                 ForgedRecipe(
                     id = "forge_aether_psiphon_chain",
-                    title = "Aether + سایفون (زنجیره‌ای)",
+                    title = "WARP + سایفون (زنجیره‌ای)",
                     subtitle = "$primaryIp → Psiphon (Auto) • IP غیرابر",
                     waitSec = 22,
                     config = cleanBase.copy(
@@ -285,7 +363,7 @@ object AetherConfigForge {
                         psiphonMode = "auto",
                         region = "",
                         layer1AetherTcpCleanIp = true,
-                        selectedNodeLabel = "Aether + Psiphon Chain ($primaryIp)"
+                        selectedNodeLabel = "WARP + Psiphon Chain ($primaryIp)"
                     ),
                     isHeavy = true
                 )
@@ -310,30 +388,28 @@ object AetherConfigForge {
                 )
             )
         }
-        heavyRecipes.add(
-            ForgedRecipe(
-                id = "forge_h2_autoscan",
-                title = "Aether H2 (شکار IP تازه)",
-                subtitle = "اسکن زنده اندپوینت روی ${isp.displayName}",
-                waitSec = 14,
-                config = cleanBase.copy(
-                    protocol = "masque",
-                    transport = "h2",
-                    scan = "fast",
-                    peer = "",
-                    sni = "cloudflareaccess.com",
-                    fragment = false,
-                    layer1AetherTcpCleanIp = true,
-                    selectedNodeLabel = "Aether H2 Auto-Edge"
-                ),
-                autoScan = true,
-                isHeavy = true
-            )
-        )
 
+        return IspWinnerCache.prioritizeByWinner(fastRecipes, cachedWinnerId) { it.id } +
+                IspWinnerCache.prioritizeByWinner(heavyRecipes, cachedWinnerId) { it.id }
+    }
+
+    fun buildRecipes(
+        context: Context,
+        base: AetherConfig,
+        isp: IspTuner.IspProfile,
+        hasPsiphon: Boolean,
+        reachableCleanIps: List<String>,
+        wgUdpEndpoints: List<String>
+    ): List<ForgedRecipe> {
         val cachedWinner = IspWinnerCache.getWinnerId(context, "forge", isp.ispKey)
-        return IspWinnerCache.prioritizeByWinner(fastRecipes, cachedWinner) { it.id } +
-                IspWinnerCache.prioritizeByWinner(heavyRecipes, cachedWinner) { it.id }
+        return buildMatrixRecipesPure(
+            base = base,
+            ispDisplayName = isp.displayName,
+            cachedWinnerId = cachedWinner,
+            hasPsiphon = hasPsiphon,
+            reachableCleanIps = reachableCleanIps,
+            wgUdpEndpoints = wgUdpEndpoints
+        )
     }
 
     fun startForge(
@@ -348,6 +424,7 @@ object AetherConfigForge {
             try {
                 forgedMap.clear()
 
+                // Wait cleanly for active VPN/TUN teardown so tests measure real ISP directly
                 var waitedMs = 0
                 while (running.get() && (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") && waitedMs < 3500) {
                     try { Thread.sleep(200L) } catch (_: InterruptedException) { break }
@@ -367,6 +444,18 @@ object AetherConfigForge {
                 if (lyrebirdBin != null) aetherEnv["AETHER_TOR_PT"] = lyrebirdBin.absolutePath
 
                 val stateDir = File(appCtx.filesDir, "aether_state").apply { mkdirs() }
+                val hasWgAcc = File(stateDir, "aether-wg.toml").let { it.exists() && it.length() >= MIN_VALID_ACCOUNT_BYTES }
+                val hasMqAcc = File(stateDir, "aether-masque.toml").let { it.exists() && it.length() >= MIN_VALID_ACCOUNT_BYTES }
+                val missingAccHint = when {
+                    !hasWgAcc && !hasMqAcc -> " (توجه: اکانت‌های WARP هنوز ساخته نشده‌اند؛ در صورت خطا دکمه «🔑 ساخت / بررسی اکانت» را بزنید)"
+                    !hasWgAcc -> " (توجه: اکانت WireGuard هنوز ساخته نشده؛ در بخش اکانت WARP قابل ساخت است)"
+                    !hasMqAcc -> " (توجه: اکانت MASQUE هنوز ساخته نشده؛ در بخش اکانت WARP قابل ساخت است)"
+                    else -> ""
+                }
+                if (missingAccHint.isNotEmpty()) {
+                    VpnStateStore.appendLog("[WARP-Matrix] ⚠️$missingAccHint")
+                }
+
                 val baseCfg = AetherConfig.load(appCtx)
                 val isp = IspTuner.detectAndRecommend(appCtx)
                 val (fastSlots, heavySlots) = WarpAccountManager.computeDeviceConcurrency(appCtx)
@@ -377,7 +466,7 @@ object AetherConfigForge {
                         .put("total", 1)
                         .put("isp", isp.displayName)
                         .put("results", JSONArray())
-                        .put("message", "⚡ پیش‌فیلتر سریع TCP + TLS/SNI روی ${isp.displayName} (همزمانی: $fastSlots اسلات)...")
+                        .put("message", "⚡ پیش‌فیلتر سریع TCP + TLS/SNI روی ${isp.displayName} ($fastSlots اسلات)...$missingAccHint")
                 )
 
                 val rawTcpPool = (EndpointScanner.getWarmPool(appCtx) + SurvivalLayersManager.OFFLINE_CLEAN_IPS)
@@ -437,7 +526,7 @@ object AetherConfigForge {
                     val proc = try {
                         EndpointScanner.startBinaryWithFallback(appCtx, "aether", cmd, slotDir, extraEnv = aetherEnv)
                     } catch (t: Throwable) {
-                        VpnStateStore.appendLog("[Aether-Forge] خطا در اجرای ${recipe.title}: ${t.message}")
+                        VpnStateStore.appendLog("[WARP-Matrix] خطا در اجرای ${recipe.title}: ${t.message}")
                         completedCount.incrementAndGet()
                         return
                     }
@@ -487,7 +576,7 @@ object AetherConfigForge {
                     if (latencyMs > 0) {
                         val finalPeer = discoveredEdge.ifBlank { recipe.config.peer }
                         if (finalPeer.contains(":")) {
-                            if (recipe.config.protocol == "wg") {
+                            if (recipe.config.protocol == "wg" || SurvivalLayersManager.isWireGuardRange(finalPeer)) {
                                 EndpointScanner.recordWgWarmEndpoint(appCtx, finalPeer)
                             } else {
                                 EndpointScanner.recordWarmEndpoint(appCtx, finalPeer)
@@ -508,7 +597,7 @@ object AetherConfigForge {
                         )
                         forgedMap[res.id] = res
                         foundList.add(res)
-                        VpnStateStore.appendLog("[Aether-Forge] ✅ ${res.title} (${finalPeer.ifBlank { "Auto" }}) — ${latencyMs}ms")
+                        VpnStateStore.appendLog("[WARP-Matrix] ✅ ${res.title} (${finalPeer.ifBlank { "Auto" }}) — ${latencyMs}ms")
 
                         val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
                         if (!recipe.isHeavy && fastWins >= EARLY_EXIT_FAST_COUNT) {
@@ -518,7 +607,7 @@ object AetherConfigForge {
                         }
                     } else if (!shouldCancel.get()) {
                         val reason = if (lastErrLine.isNotBlank()) " ($lastErrLine)" else ""
-                        VpnStateStore.appendLog("[Aether-Forge] ❌ ${recipe.title} پاسخ نداد$reason")
+                        VpnStateStore.appendLog("[WARP-Matrix] ❌ ${recipe.title} پاسخ نداد$reason")
                     }
 
                     onProgress(
@@ -527,7 +616,7 @@ object AetherConfigForge {
                             .put("total", totalPlanned)
                             .put("isp", isp.displayName)
                             .put("results", buildResultsArray())
-                            .put("message", "⚡ صف پویا ($doneNow از $totalPlanned) — فعال: ${foundList.size} مورد...")
+                            .put("message", "🛡️ تست جامع WARP/WG ($doneNow از $totalPlanned) — فعال: ${foundList.size} مورد...")
                     )
                 }
 
@@ -543,7 +632,7 @@ object AetherConfigForge {
                     try {
                         for (rec in wave) {
                             submitted.add(
-                                cs.submit(java.util.concurrent.Callable<Unit> {
+                                cs.submit(Callable<Unit> {
                                     if (!running.get() || waveCancel.get()) return@Callable
                                     val slot = try { freeSlots.take() } catch (_: InterruptedException) { return@Callable }
                                     try {
@@ -570,14 +659,14 @@ object AetherConfigForge {
                     }
                 }
 
-                VpnStateStore.appendLog("[Aether-Forge] ⚡ شروع حالت Turbo+ ($fastSlots اسلات پویا) روی ${isp.displayName}...")
+                VpnStateStore.appendLog("[WARP-Matrix] 🛡️ شروع ماتریس جامع WARP/WG ($fastSlots اسلات پویا) روی ${isp.displayName}...")
                 runWaveDynamic(fastWave, fastSlots, stopOnThreshold = true)
 
                 val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
                 val skippedHeavy = fastWins >= EARLY_EXIT_FAST_COUNT
                 if (running.get() && skippedHeavy) {
                     earlyExit.set(true)
-                    VpnStateStore.appendLog("[Aether-Forge] ⚡ توقف زودهنگام: $fastWins کانفیگ سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
+                    VpnStateStore.appendLog("[WARP-Matrix] ⚡ توقف زودهنگام: $fastWins مسیر سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
                 } else if (running.get() && heavyWave.isNotEmpty()) {
                     onProgress(
                         JSONObject()
@@ -585,7 +674,7 @@ object AetherConfigForge {
                             .put("total", totalPlanned)
                             .put("isp", isp.displayName)
                             .put("results", buildResultsArray())
-                            .put("message", "⏳ بررسی موازی مسیرهای تکمیلی (سایفون و اسکن زنده با $heavySlots اسلات)...")
+                            .put("message", "⏳ موج ۲: شکار زنده IP تمیز و تست WARP + سایفون ($heavySlots اسلات)...")
                     )
                     runWaveDynamic(heavyWave, heavySlots, stopOnThreshold = false)
                 }
@@ -602,7 +691,7 @@ object AetherConfigForge {
                                 .put("ok", true)
                                 .put("isp", isp.displayName)
                                 .put("results", arr)
-                                .put("message", "✅ ${arr.length()} کانفیگ سالم$tag برای ${isp.displayName} ساخته شد:")
+                                .put("message", "✅ ${arr.length()} کانفیگ سالم WARP/WG$tag برای ${isp.displayName} پیدا شد (مرتب‌شده از سریع‌ترین):")
                         )
                     } else {
                         onDone(
@@ -610,7 +699,7 @@ object AetherConfigForge {
                                 .put("ok", false)
                                 .put("isp", isp.displayName)
                                 .put("results", arr)
-                                .put("message", "در این لحظه هیچ کانفیگی پاسخ نداد. کنسول زنده یا دکمه ساخت/تمدید اکانت WARP را بررسی کنید.")
+                                .put("message", "در این لحظه هیچ کانفیگ WARP/WG پاسخ نداد.$missingAccHint کنسول زنده را بررسی کنید یا از دکمه «🔑 ساخت / بررسی اکانت» استفاده کنید.")
                         )
                     }
                 }
@@ -618,12 +707,12 @@ object AetherConfigForge {
                 onDone(
                     JSONObject()
                         .put("ok", false)
-                        .put("message", "خطا در کانفیگ‌ساز اتر: ${t.message ?: "نامشخص"}")
+                        .put("message", "خطا در تست جامع WARP/WG: ${t.message ?: "نامشخص"}")
                 )
             } finally {
                 killAllActiveProcessesAsync()
                 running.set(false)
             }
-        }.apply { name = "AetherConfigForgeTurboPlus"; isDaemon = true; start() }
+        }.apply { name = "WarpMatrixForge"; isDaemon = true; start() }
     }
 }

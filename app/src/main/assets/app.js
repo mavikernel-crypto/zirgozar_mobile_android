@@ -209,11 +209,12 @@ window.__onAndroidEvent = function(event, data) {
     if (data && Array.isArray(data.results)) {
       renderAetherForgeResults(data.results);
       renderWarmPoolList();
+      renderWgWarmPoolList();
     }
   } else if (event === 'aether_forge_done') {
     window._aetherForgeActive = false;
     const btn = document.getElementById('aetherForgeBtn');
-    if (btn) btn.textContent = '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)';
+    if (btn) btn.textContent = '🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها)';
     const stEl = document.getElementById('aetherForgeStatus');
     if (stEl) {
       stEl.style.display = 'block';
@@ -223,6 +224,7 @@ window.__onAndroidEvent = function(event, data) {
     if (data && Array.isArray(data.results)) {
       renderAetherForgeResults(data.results);
       renderWarmPoolList();
+      renderWgWarmPoolList();
     }
     showToast((data && data.message) ? data.message : 'کانفیگ‌ساز اتر پایان یافت.');
   } else if (event === 'warp_account_progress') {
@@ -1772,7 +1774,7 @@ function connectForgedAether(forgeId) {
   if (!window.ZirgozarAndroid) return;
   window._aetherForgeActive = false;
   const btn = document.getElementById('aetherForgeBtn');
-  if (btn) btn.textContent = '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)';
+  if (btn) btn.textContent = '🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها)';
   const raw = ZirgozarAndroid.connectForgedAetherConfig(forgeId);
   if (raw) {
     try {
@@ -1797,16 +1799,16 @@ function toggleAetherForge() {
   if (window._aetherForgeActive) {
     window._aetherForgeActive = false;
     ZirgozarAndroid.stopAetherForge();
-    if (btn) btn.textContent = '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)';
+    if (btn) btn.textContent = '🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها)';
     return;
   }
   window._aetherForgeActive = true;
-  if (btn) btn.textContent = '⏹️ توقف کانفیگ‌ساز اتر...';
+  if (btn) btn.textContent = '⏹️ توقف تست جامع WARP/WG...';
   if (resBox) { resBox.style.display = 'none'; resBox.replaceChildren(); }
   if (stEl) {
     stEl.style.display = 'block';
     stEl.style.color = '#7dd3fc';
-    stEl.textContent = '⏳ در حال شناسایی اپراتور و ساخت بهترین کانفیگ‌های اتر...';
+    stEl.textContent = '⏳ در حال پیش‌فیلتر IPهای تمیز و تست جامع حالت‌های WARP و WireGuard...';
   }
   ZirgozarAndroid.startAetherForge();
 }
