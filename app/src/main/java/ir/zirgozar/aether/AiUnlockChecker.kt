@@ -55,7 +55,7 @@ object AiUnlockChecker {
         return try {
             val url = URL(target.url)
             val conn = if (useProxy) {
-                val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))
+                val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))
                 url.openConnection(proxy) as HttpURLConnection
             } else {
                 url.openConnection() as HttpURLConnection
@@ -68,7 +68,7 @@ object AiUnlockChecker {
             val code = conn.responseCode
             var body = ""
             if (target.checkTrace && code in 200..299) {
-                body = conn.inputStream.bufferedReader().use { it.readText() }
+                body = conn.inputStream.bufferedReader().use { r -> val b = CharArray(65536); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
             }
             val locHeader = conn.getHeaderField("Location") ?: ""
             conn.disconnect()

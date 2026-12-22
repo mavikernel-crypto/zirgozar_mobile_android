@@ -117,13 +117,13 @@ object SecurityDiagnostics {
         return try {
             val url = URL("https://ipwho.is/")
             val conn = if (useProxy) {
-                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))) as HttpURLConnection
+                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))) as HttpURLConnection
             } else {
                 url.openConnection() as HttpURLConnection
             }
             conn.connectTimeout = 3500
             conn.readTimeout = 3500
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = conn.inputStream.bufferedReader().use { r -> val b = CharArray(65536); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
             conn.disconnect()
             val j = JSONObject(body)
             val ip = j.optString("ip", "")
@@ -165,7 +165,7 @@ object SecurityDiagnostics {
                     val t0 = SystemClock.elapsedRealtime()
                     try {
                         val conn = if (useProxy) {
-                            URL(u).openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))) as HttpURLConnection
+                            URL(u).openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))) as HttpURLConnection
                         } else {
                             URL(u).openConnection() as HttpURLConnection
                         }
@@ -243,7 +243,7 @@ object SecurityDiagnostics {
         val httpRes = try {
             val url = URL("https://$host/")
             val conn = if (useProxy) {
-                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))) as HttpURLConnection
+                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))) as HttpURLConnection
             } else {
                 url.openConnection() as HttpURLConnection
             }

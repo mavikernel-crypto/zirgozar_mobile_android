@@ -55,13 +55,13 @@ object LeakChecker {
         return try {
             val url = URL("https://1.1.1.1/cdn-cgi/trace")
             val conn = if (useProxy) {
-                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))) as HttpURLConnection
+                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))) as HttpURLConnection
             } else {
                 url.openConnection() as HttpURLConnection
             }
             conn.connectTimeout = 3000
             conn.readTimeout = 3000
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = conn.inputStream.bufferedReader().use { r -> val b = CharArray(65536); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
             conn.disconnect()
             val ms = (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
             val map = body.lines().mapNotNull {
@@ -86,7 +86,7 @@ object LeakChecker {
         return try {
             val url = URL("https://1.1.1.1/dns-query?name=cloudflare.com&type=A")
             val conn = if (useProxy) {
-                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))) as HttpURLConnection
+                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))) as HttpURLConnection
             } else {
                 url.openConnection() as HttpURLConnection
             }
@@ -94,7 +94,7 @@ object LeakChecker {
             conn.readTimeout = 3000
             conn.setRequestProperty("Accept", "application/dns-json")
             val code = conn.responseCode
-            val body = if (code in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else ""
+            val body = if (code in 200..299) conn.inputStream.bufferedReader().use { r -> val b = CharArray(65536); val n = r.read(b); if (n > 0) String(b, 0, n) else "" } else ""
             conn.disconnect()
             val ms = (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
             val hasAnswer = body.contains("\"Answer\"") && code in 200..299

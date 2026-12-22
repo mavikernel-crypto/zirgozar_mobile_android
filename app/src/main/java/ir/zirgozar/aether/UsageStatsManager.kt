@@ -14,10 +14,10 @@ import java.util.Locale
 
 object UsageStatsManager {
     private const val PREFS = "zirgozar_usage_stats_v10"
-    private val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    private val shortFmt = SimpleDateFormat("MM/dd", Locale.US)
+    private val dateFmt = object : ThreadLocal<SimpleDateFormat>() { override fun initialValue() = SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    private val shortFmt = object : ThreadLocal<SimpleDateFormat>() { override fun initialValue() = SimpleDateFormat("MM/dd", Locale.US) }
 
-    private fun todayKey(): String = dateFmt.format(Date())
+    private fun todayKey(): String = (dateFmt.get() ?: SimpleDateFormat("yyyy-MM-dd", Locale.US)).format(Date())
 
     @Synchronized
     fun recordDelta(context: Context, rxDelta: Long, txDelta: Long) {
@@ -33,7 +33,7 @@ object UsageStatsManager {
 
         // Prune entries older than 35 days
         val cutoffCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -35) }
-        val cutoffKey = dateFmt.format(cutoffCal.time)
+        val cutoffKey = (dateFmt.get() ?: SimpleDateFormat("yyyy-MM-dd", Locale.US)).format(cutoffCal.time)
         val keys = root.keys().asSequence().toList()
         for (k in keys) {
             if (k < cutoffKey) root.remove(k)
@@ -55,7 +55,7 @@ object UsageStatsManager {
         var monthRx = 0L
         var monthTx = 0L
         val cal30 = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -30) }
-        val key30 = dateFmt.format(cal30.time)
+        val key30 = (dateFmt.get() ?: SimpleDateFormat("yyyy-MM-dd", Locale.US)).format(cal30.time)
         val allKeys = root.keys().asSequence().toList()
         for (k in allKeys) {
             if (k >= key30) {
@@ -68,13 +68,13 @@ object UsageStatsManager {
         val last7 = JSONArray()
         for (offset in 6 downTo 0) {
             val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -offset) }
-            val k = dateFmt.format(c.time)
+            val k = (dateFmt.get() ?: SimpleDateFormat("yyyy-MM-dd", Locale.US)).format(c.time)
             val o = root.optJSONObject(k) ?: JSONObject()
             val rx = o.optLong("rx", 0L)
             val tx = o.optLong("tx", 0L)
             last7.put(JSONObject().apply {
                 put("date", k)
-                put("label", shortFmt.format(c.time))
+                put("label", (shortFmt.get() ?: SimpleDateFormat("MM/dd", Locale.US)).format(c.time))
                 put("rx", rx)
                 put("tx", tx)
                 put("total", rx + tx)
@@ -129,10 +129,10 @@ object UsageStatsManager {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Soomali/13.1")
+                setRequestProperty("User-Agent", "Soomali/14.2")
             }
             if (conn.responseCode in 200..299) {
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val body = conn.inputStream.bufferedReader().use { r -> val b = CharArray(65536); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
                 conn.disconnect()
                 val j = JSONObject(body)
                 if (j.optBoolean("success", false)) {
@@ -153,13 +153,13 @@ object UsageStatsManager {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Soomali/13.1")
+                setRequestProperty("User-Agent", "Soomali/14.2")
             }
             if (conn.responseCode !in 200..299) {
                 conn.disconnect()
                 return ""
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = conn.inputStream.bufferedReader().use { r -> val b = CharArray(65536); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
             conn.disconnect()
             val j = JSONObject(body)
             val ip = j.optString("ip", "")
