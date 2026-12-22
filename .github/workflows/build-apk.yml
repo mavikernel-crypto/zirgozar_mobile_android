@@ -199,25 +199,20 @@ jobs:
       - name: Prepare Release Signing Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ZIRGOZAR_STORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ZIRGOZAR_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ZIRGOZAR_KEY_PASS }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
-            echo "ZIRGOZAR_STORE_PASS=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
-            echo "ZIRGOZAR_KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
-            echo "ZIRGOZAR_KEY_PASS=$KEY_PASSWORD" >> $GITHUB_ENV
-          else
-            echo "No KEYSTORE_BASE64 secret found; generating release signing key..."
-            keytool -genkeypair -v -keystore app/release.jks -storetype PKCS12 \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -alias zirgozar -storepass  -keypass  \
-              -dname "CN=Zirgozar Mobile, OU=maviamin, O=maviamin, L=Tehran, C=IR"
-            echo "ZIRGOZAR_STORE_PASS=" >> $GITHUB_ENV
-            echo "ZIRGOZAR_KEY_ALIAS=zirgozar" >> $GITHUB_ENV
-            echo "ZIRGOZAR_KEY_PASS=" >> $GITHUB_ENV
+          set -e
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing signing secrets! Set KEYSTORE_BASE64, KEYSTORE_PASSWORD (or ZIRGOZAR_STORE_PASS), KEY_ALIAS (or ZIRGOZAR_KEY_ALIAS), and KEY_PASSWORD (or ZIRGOZAR_KEY_PASS) in GitHub Repository Secrets."
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > app/release.jks
+          keytool -list -keystore app/release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "ZIRGOZAR_STORE_PASS=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+          echo "ZIRGOZAR_KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+          echo "ZIRGOZAR_KEY_PASS=$KEY_PASSWORD" >> $GITHUB_ENV
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -230,7 +225,7 @@ jobs:
           echo "RELEASE_TAG=v14.4.${BUILD_NUM}" >> $GITHUB_ENV
           gradle testReleaseUnitTest assembleRelease --no-daemon -PversionCodeOverride=$((1440 + BUILD_NUM)) -PversionNameOverride="14.4.${BUILD_NUM}"
 
-      - name: Package ABI-Split & Universal Release APKs
+      - name: Package & Verify Signed Release APKs
         run: |
           set -e
           ls -lh app/build/outputs/apk/release/
@@ -238,6 +233,16 @@ jobs:
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk release-apks/Soomali-arm64-v8a.apk
           cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk release-apks/Soomali-armeabi-v7a.apk
           cp app/build/outputs/apk/release/app-universal-release.apk release-apks/Soomali-universal.apk
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            for apk in release-apks/*.apk; do
+              echo "Verifying APK signature: $apk"
+              "$APKSIGNER" verify --print-certs "$apk"
+            done
+          else
+            echo "::error::apksigner not found; cannot verify APK signatures!"
+            exit 1
+          fi
           ls -lh release-apks/
 
       - name: Upload APK Artifacts
