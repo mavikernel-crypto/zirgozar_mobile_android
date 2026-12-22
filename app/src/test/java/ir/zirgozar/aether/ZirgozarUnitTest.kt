@@ -274,6 +274,9 @@ class ZirgozarUnitTest {
         assertTrue(ids.contains("forge_wg_udp_bal"))
         assertTrue(ids.contains("forge_h2_autoscan"))
         assertTrue(ids.contains("forge_aether_psiphon_chain"))
+        assertTrue(ids.contains("forge_psiphon_only"))
+        assertTrue(ids.contains("forge_aether_tor_chain"))
+        assertTrue(ids.contains("forge_tor_only"))
 
         // Clean baseline: ECH must be disabled and TCP/UDP pools strictly separated
         for (r in recipes) {

@@ -107,7 +107,7 @@ object CoreManager {
             connectTimeout = 12000
             readTimeout = 15000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Soomali/14.4")
+            setRequestProperty("User-Agent", "Soomali/14.5")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         conn.disconnect()
@@ -140,7 +140,7 @@ object CoreManager {
             connectTimeout = 15000
             readTimeout = 60000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Soomali/14.4")
+            setRequestProperty("User-Agent", "Soomali/14.5")
         }
         if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
         conn.inputStream.use { input -> FileOutputStream(out).use { output -> input.copyTo(output) } }

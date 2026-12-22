@@ -1810,7 +1810,13 @@ function toggleAetherForge() {
     stEl.style.color = '#7dd3fc';
     stEl.textContent = '⏳ در حال پیش‌فیلتر IPهای تمیز و تست جامع حالت‌های WARP و WireGuard...';
   }
-  ZirgozarAndroid.startAetherForge();
+  const psiTorEl = document.getElementById('forgeIncludePsiTorToggle');
+  const includePsiTor = psiTorEl ? !!psiTorEl.checked : true;
+  if (typeof ZirgozarAndroid.startAetherForgeWithOptions === 'function') {
+    ZirgozarAndroid.startAetherForgeWithOptions(includePsiTor);
+  } else {
+    ZirgozarAndroid.startAetherForge();
+  }
 }
 
 function renderWarmPoolList(activePeerOverride) {

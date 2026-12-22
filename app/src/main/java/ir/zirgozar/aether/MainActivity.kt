@@ -913,7 +913,11 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startAetherForge() {
-            // Stop active VPN first so Aether Forge measures the real underlying ISP directly
+            startAetherForgeWithOptions(true)
+        }
+
+        @JavascriptInterface
+        fun startAetherForgeWithOptions(includePsiphonTor: Boolean) {
             if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
                 runOnUiThread {
                     try {
@@ -925,6 +929,7 @@ class MainActivity : AppCompatActivity() {
             }
             AetherConfigForge.startForge(
                 context = this@MainActivity,
+                alwaysTestPsiphonTor = includePsiphonTor,
                 onProgress = { obj -> emitJsEvent("aether_forge_progress", obj) },
                 onDone = { obj -> emitJsEvent("aether_forge_done", obj) }
             )

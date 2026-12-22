@@ -389,6 +389,46 @@ object AetherConfigForge {
             )
         }
 
+        // Tor Chain & Tor Standalone (built-in Aether Tor + optional Lyrebird PT)
+        heavyRecipes.add(
+            ForgedRecipe(
+                id = "forge_aether_tor_chain",
+                title = "WARP + تور (زنجیره‌ای Tor)",
+                subtitle = "$primaryIp → Tor • ناشناس و ضدفیلتر",
+                waitSec = 32,
+                config = cleanBase.copy(
+                    protocol = "masque",
+                    transport = "h2",
+                    peer = primaryIp,
+                    sni = "cloudflareaccess.com",
+                    fragment = false,
+                    psiphon = "off",
+                    tor = "chain",
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "WARP + Tor Chain ($primaryIp)"
+                ),
+                isHeavy = true
+            )
+        )
+        heavyRecipes.add(
+            ForgedRecipe(
+                id = "forge_tor_only",
+                title = "تور مستقل (Tor Only)",
+                subtitle = "خط آخر بقا • بدون نیاز به کلودفلر",
+                waitSec = 36,
+                config = cleanBase.copy(
+                    protocol = "masque",
+                    transport = "h2",
+                    peer = "",
+                    psiphon = "off",
+                    tor = "only",
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "Tor Standalone (Aether)"
+                ),
+                isHeavy = true
+            )
+        )
+
         return IspWinnerCache.prioritizeByWinner(fastRecipes, cachedWinnerId) { it.id } +
                 IspWinnerCache.prioritizeByWinner(heavyRecipes, cachedWinnerId) { it.id }
     }
@@ -414,6 +454,7 @@ object AetherConfigForge {
 
     fun startForge(
         context: Context,
+        alwaysTestPsiphonTor: Boolean = true,
         onProgress: (JSONObject) -> Unit,
         onDone: (JSONObject) -> Unit
     ) {
@@ -663,20 +704,28 @@ object AetherConfigForge {
                 runWaveDynamic(fastWave, fastSlots, stopOnThreshold = true)
 
                 val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
-                val skippedHeavy = fastWins >= EARLY_EXIT_FAST_COUNT
+                val skippedHeavy = !alwaysTestPsiphonTor && fastWins >= EARLY_EXIT_FAST_COUNT
                 if (running.get() && skippedHeavy) {
                     earlyExit.set(true)
                     VpnStateStore.appendLog("[WARP-Matrix] ⚡ توقف زودهنگام: $fastWins مسیر سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
                 } else if (running.get() && heavyWave.isNotEmpty()) {
-                    onProgress(
-                        JSONObject()
-                            .put("step", completedCount.get())
-                            .put("total", totalPlanned)
-                            .put("isp", isp.displayName)
-                            .put("results", buildResultsArray())
-                            .put("message", "⏳ موج ۲: شکار زنده IP تمیز و تست WARP + سایفون ($heavySlots اسلات)...")
-                    )
-                    runWaveDynamic(heavyWave, heavySlots, stopOnThreshold = false)
+                    // If Wave 1 already found fast direct WARP IPs, skip redundant live auto-scan and focus Wave 2 on Psiphon & Tor!
+                    val wave2Targets = if (fastWins >= EARLY_EXIT_FAST_COUNT) {
+                        heavyWave.filter { !it.autoScan }
+                    } else {
+                        heavyWave
+                    }
+                    if (wave2Targets.isNotEmpty()) {
+                        onProgress(
+                            JSONObject()
+                                .put("step", completedCount.get())
+                                .put("total", totalPlanned)
+                                .put("isp", isp.displayName)
+                                .put("results", buildResultsArray())
+                                .put("message", "🧅 موج ۲: تست موازی حالت‌های سایفون و تور روشن (Psiphon + Tor • $heavySlots اسلات)...")
+                        )
+                        runWaveDynamic(wave2Targets, heavySlots, stopOnThreshold = false)
+                    }
                 }
 
                 if (running.get()) {
