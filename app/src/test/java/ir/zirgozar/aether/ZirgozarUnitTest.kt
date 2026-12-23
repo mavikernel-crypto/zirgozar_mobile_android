@@ -298,4 +298,17 @@ class ZirgozarUnitTest {
         assertTrue(forgeAll.intersect(warpAccountPorts).isEmpty())
         assertTrue(rescueAll.intersect(warpAccountPorts).isEmpty())
     }
+
+    @Test
+    fun testCoreManagerElfAndSha256Verification() {
+        assertTrue(CoreManager.isValidElfHeader(byteArrayOf(0x7F, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2)))
+        assertFalse(CoreManager.isValidElfHeader(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
+        val dgst = "MD5= 1234
+SHA2-256= aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+"
+        assertEquals(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            CoreManager.extractSha256FromText(dgst, "Xray-android-arm64-v8a.zip")
+        )
+    }
 }
