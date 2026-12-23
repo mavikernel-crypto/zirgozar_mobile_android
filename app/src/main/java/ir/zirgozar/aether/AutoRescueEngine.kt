@@ -109,7 +109,7 @@ object AutoRescueEngine {
         var proc: Process? = null
         var tmpFile: File? = null
         return try {
-            when (cand.probeKind) {
+            val activeP: Process = when (cand.probeKind) {
                 ProbeKind.XRAY_LINK -> {
                     val outbound = TrafficManager.parseXrayOutbound(cand.rawLink) ?: return -1
                     val coreId = if (cand.isPatterniha) "xray_patterniha" else "xray"
@@ -126,10 +126,11 @@ object AutoRescueEngine {
                         }))
                         put("outbounds", JSONArray().put(outbound))
                     }
-                    tmpFile = File(appCtx.cacheDir, "rescue-xray-$port.json").apply { writeText(cfgJson.toString()) }
-                    proc = EndpointScanner.startBinaryWithFallback(
+                    val cfgFile = File(appCtx.cacheDir, "rescue-xray-$port.json").apply { writeText(cfgJson.toString()) }
+                    tmpFile = cfgFile
+                    EndpointScanner.startBinaryWithFallback(
                         appCtx, coreId,
-                        listOf(bin.absolutePath, "run", "-c", tmpFile!!.absolutePath),
+                        listOf(bin.absolutePath, "run", "-c", cfgFile.absolutePath),
                         appCtx.cacheDir,
                         extraEnv = mapOf("GOMAXPROCS" to "1", "GOMEMLIMIT" to "20MiB", "GOGC" to "25")
                     )
@@ -137,10 +138,11 @@ object AutoRescueEngine {
                 ProbeKind.SINGBOX_LINK -> {
                     val sbBin = CoreManager.resolveBinary(appCtx, "singbox") ?: return -1
                     val sbJson = SingBoxConfigBuilder.buildConfig(cand.rawLink, port) ?: return -1
-                    tmpFile = File(appCtx.cacheDir, "rescue-sb-$port.json").apply { writeText(sbJson) }
-                    proc = EndpointScanner.startBinaryWithFallback(
+                    val cfgFile = File(appCtx.cacheDir, "rescue-sb-$port.json").apply { writeText(sbJson) }
+                    tmpFile = cfgFile
+                    EndpointScanner.startBinaryWithFallback(
                         appCtx, "singbox",
-                        listOf(sbBin.absolutePath, "run", "-c", tmpFile!!.absolutePath),
+                        listOf(sbBin.absolutePath, "run", "-c", cfgFile.absolutePath),
                         appCtx.cacheDir,
                         extraEnv = mapOf("GOMAXPROCS" to "1", "GOMEMLIMIT" to "24MiB", "GOGC" to "25")
                     )
@@ -157,11 +159,10 @@ object AutoRescueEngine {
                         psiphonBin = psiphonBin,
                         lyrebirdBin = lyrebirdBin
                     )
-                    proc = EndpointScanner.startBinaryWithFallback(appCtx, "aether", cmd, slotDir, extraEnv = aetherEnv)
+                    EndpointScanner.startBinaryWithFallback(appCtx, "aether", cmd, slotDir, extraEnv = aetherEnv)
                 }
             }
-
-            val activeP = proc ?: return -1
+            proc = activeP
             activeProcesses.add(activeP)
 
             Thread {
@@ -172,7 +173,7 @@ object AutoRescueEngine {
             var delayMs = 150L
             while (running.get() && !shouldCancel.get() && activeP.isAlive && SystemClock.elapsedRealtime() < deadlineMs) {
                 if (isLocalPortOpen(port)) {
-                    val ms = EndpointScanner.probeSocksLatencyMs(port, 2000)
+                    val ms = EndpointScanner.probeSocksLatencyMs(port, 3000)
                     if (ms > 0) return ms
                 }
                 try { Thread.sleep(delayMs) } catch (_: InterruptedException) { break }

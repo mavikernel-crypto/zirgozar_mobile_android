@@ -354,7 +354,8 @@ object TrafficManager {
         xraySocksPort: Int,
         xrayHttpPort: Int,
         backendSocksPort: Int,
-        upstreamChainPort: Int = 0
+        upstreamChainPort: Int = 0,
+        useFlatSocksOutbound: Boolean = true
     ): String {
         ensureBundledGeo(context)
         val geoDir = getGeoDir(context)
@@ -465,7 +466,7 @@ object TrafficManager {
                 parsedCustom
             }
             (appCfg.activeEngine == "xray" || appCfg.activeEngine == "patterniha") && parsedCustom != null -> parsedCustom
-            else -> socksBackendOutbound(backendSocksPort)
+            else -> buildSocksOutboundJson(backendSocksPort, useFlatSocksOutbound, "proxy")
         }
 
         if (isAetherOverNode && parsedCustom != null) {
@@ -516,7 +517,7 @@ object TrafficManager {
             put(proxyOutbound)
             lbOutbounds.forEach { put(it) }
             if (isNodeOverAether) {
-                put(socksBackendOutbound(backendSocksPort).put("tag", "aether-entry"))
+                put(buildSocksOutboundJson(backendSocksPort, useFlatSocksOutbound, "aether-entry"))
             }
             if (isAetherOverNode && parsedCustom != null) {
                 put(JSONObject(parsedCustom.toString()).put("tag", "chain-up-out"))
@@ -773,18 +774,60 @@ object TrafficManager {
         return true
     }
 
-    private fun socksBackendOutbound(port: Int): JSONObject {
-        return JSONObject().apply {
-            put("tag", "proxy")
-            put("protocol", "socks")
-            put("settings", JSONObject().apply {
+    @Volatile private var cachedFlatSocksKey: String = ""
+    @Volatile private var cachedFlatSocksResult: Boolean = true
+
+    fun parseXrayMajorVersion(versionOutput: String): Int? {
+        val m = Regex("""Xray\s+(\d+)\.""").find(versionOutput) ?: return null
+        return m.groupValues[1].toIntOrNull()
+    }
+
+    fun supportsFlatSocksOutbound(xrayBin: File?): Boolean {
+        if (xrayBin == null || !xrayBin.exists()) return true
+        val key = "${xrayBin.absolutePath}:${xrayBin.lastModified()}:${xrayBin.length()}"
+        if (cachedFlatSocksKey == key) return cachedFlatSocksResult
+        val result = try {
+            val proc = ProcessBuilder(xrayBin.absolutePath, "version")
+                .redirectErrorStream(true)
+                .start()
+            val firstLine = proc.inputStream.bufferedReader().use { it.readLine() ?: "" }
+            if (!proc.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                proc.destroyForcibly()
+            }
+            val major = parseXrayMajorVersion(firstLine)
+            if (major != null) major >= 26 else true
+        } catch (_: Throwable) {
+            true
+        }
+        cachedFlatSocksKey = key
+        cachedFlatSocksResult = result
+        return result
+    }
+
+    fun buildSocksOutboundJson(
+        port: Int,
+        flatSettings: Boolean = true,
+        tag: String = "proxy"
+    ): JSONObject {
+        val settings = if (flatSettings) {
+            JSONObject().apply {
+                put("address", "127.0.0.1")
+                put("port", port)
+            }
+        } else {
+            JSONObject().apply {
                 put("servers", JSONArray().apply {
                     put(JSONObject().apply {
                         put("address", "127.0.0.1")
                         put("port", port)
                     })
                 })
-            })
+            }
+        }
+        return JSONObject().apply {
+            put("tag", tag)
+            put("protocol", "socks")
+            put("settings", settings)
         }
     }
 

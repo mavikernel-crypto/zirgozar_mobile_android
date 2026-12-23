@@ -13,7 +13,7 @@ object TunnelConfigFactory {
     fun canUsePureSingleCore(cfg: AetherConfig): Boolean {
         return cfg.pureSingleCore &&
             cfg.activeEngine in setOf("aether", "singbox", "mihomo") &&
-            cfg.chainMode == "none" &&
+            cfg.chainMode in setOf("off", "none", "") &&
             !cfg.allowLan
     }
 

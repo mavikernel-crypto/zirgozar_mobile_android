@@ -180,7 +180,7 @@ object CoreManager {
         conn.readTimeout = readTimeoutMs
         conn.instanceFollowRedirects = true
         if (acceptJson) conn.setRequestProperty("Accept", "application/vnd.github+json")
-        conn.setRequestProperty("User-Agent", "Soomali/14.6")
+        conn.setRequestProperty("User-Agent", "Soomali/14.7")
         return conn
     }
 

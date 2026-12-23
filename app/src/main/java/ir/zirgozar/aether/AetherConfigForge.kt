@@ -55,6 +55,9 @@ object AetherConfigForge {
 
     private val forgedMap = ConcurrentHashMap<String, ForgedResult>()
     private val P_MASQUE = Pattern.compile("selected MASQUE gateway (\\S+)")
+    private val P_WG = Pattern.compile("selected WireGuard endpoint (\\S+)")
+    private val P_GOOL = Pattern.compile("gool ready: masque (\\S+) carries wireguard (\\S+)")
+    private val P_MIM = Pattern.compile("masque-in-masque ready: (\\S+) \\(outer\\) and (\\S+) \\(inner\\)")
     private val P_EDGE = Pattern.compile("using cloudflare edge (\\S+)")
 
     fun isRunning(): Boolean = running.get()
@@ -335,7 +338,7 @@ object AetherConfigForge {
                 config = cleanBase.copy(
                     protocol = "masque",
                     transport = "h2",
-                    scan = "fast",
+                    scan = "turbo",
                     peer = "",
                     sni = "cloudflareaccess.com",
                     fragment = false,
@@ -581,6 +584,12 @@ object AetherConfigForge {
                                     val l = line ?: continue
                                     val m1 = P_MASQUE.matcher(l)
                                     if (m1.find()) discoveredEdge = m1.group(1) ?: discoveredEdge
+                                    val mWg = P_WG.matcher(l)
+                                    if (mWg.find()) discoveredEdge = mWg.group(1) ?: discoveredEdge
+                                    val mGool = P_GOOL.matcher(l)
+                                    if (mGool.find()) discoveredEdge = mGool.group(1) ?: discoveredEdge
+                                    val mMim = P_MIM.matcher(l)
+                                    if (mMim.find()) discoveredEdge = mMim.group(1) ?: discoveredEdge
                                     val m2 = P_EDGE.matcher(l)
                                     if (m2.find()) discoveredEdge = m2.group(1) ?: discoveredEdge
                                     if (l.contains("ERROR", true) || l.contains("WARN", true) || l.contains("status: 400")) {
@@ -597,7 +606,7 @@ object AetherConfigForge {
                     try {
                         while (running.get() && !shouldCancel.get() && proc.isAlive && SystemClock.elapsedRealtime() < deadlineMs) {
                             if (isLocalPortOpen(port)) {
-                                val ms = EndpointScanner.probeSocksLatencyMs(port, 2000)
+                                val ms = EndpointScanner.probeSocksLatencyMs(port, 3000)
                                 if (ms > 0) {
                                     latencyMs = ms
                                     break

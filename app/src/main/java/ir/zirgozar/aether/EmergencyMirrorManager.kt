@@ -26,7 +26,7 @@ object EmergencyMirrorManager {
                 val conn = (URL(mirror).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8000
                     readTimeout = 10000
-                    setRequestProperty("User-Agent", "Soomali/14.6")
+                    setRequestProperty("User-Agent", "Soomali/14.7")
                 }
                 val code = conn.responseCode
                 if (code in 200..299) {

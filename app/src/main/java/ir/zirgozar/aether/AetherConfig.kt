@@ -183,7 +183,7 @@ data class AetherConfig(
             "--masque-config", File(stateDir, "aether-masque.toml").absolutePath,
             "--wg-config", File(stateDir, "aether-wg.toml").absolutePath,
             "--bind", mainBind,
-            "--scan", scan,
+            "--scan", if (scan in listOf("turbo", "balanced", "thorough", "verified", "stealth", "ironclad")) scan else "balanced",
             "--ip", if (ip in listOf("v4", "v6", "both")) ip else "both",
             "--perf", if (perfProfile in listOf("low", "medium", "high")) perfProfile else "low"
         )

@@ -40,6 +40,7 @@ class ZirgozarVpnService : VpnService() {
     private val sessionSeq = AtomicLong(0L)
     @Volatile private var isScreenOn = true
     @Volatile private var currentActiveSocksPort: Int = XRAY_SOCKS_PORT
+    @Volatile private var lastXrayError: String = ""
     private val standbyLock = Object()
 
     private fun wakeStandbyLoop() {
@@ -248,7 +249,7 @@ class ZirgozarVpnService : VpnService() {
                         var backendReady = false
                         for (i in 1..120) {
                             if (stopping.get() || !proc.isAlive) break
-                            if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { backendReady = true; break }
+                            if (isSocks5HandshakeReady(BACKEND_SOCKS_PORT)) { backendReady = true; break }
                             Thread.sleep(500)
                         }
                         if (!backendReady || stopping.get()) {
@@ -311,13 +312,16 @@ class ZirgozarVpnService : VpnService() {
                 if (usePureSingleCore) {
                     VpnStateStore.appendLog("[PureMode] حالت تک‌هسته‌ای خالص فعال است (Xray میانی حذف شد • صرفه‌جویی ~25MB رم).")
                 } else {
+                    lastXrayError = ""
+                    val useFlatSocks = TrafficManager.supportsFlatSocksOutbound(xrayBin)
                     val xrayConfigJson = TrafficManager.buildXrayConfig(
                         context = this,
                         appCfg = cfg,
                         xraySocksPort = XRAY_SOCKS_PORT,
                         xrayHttpPort = XRAY_HTTP_PORT,
                         backendSocksPort = BACKEND_SOCKS_PORT,
-                        upstreamChainPort = if (needAetherOverNode) CHAIN_UPSTREAM_PORT else 0
+                        upstreamChainPort = if (needAetherOverNode) CHAIN_UPSTREAM_PORT else 0,
+                        useFlatSocksOutbound = useFlatSocks
                     )
                     val xrayConfigFile = File(cacheDir, "xray-routing.json")
                     xrayConfigFile.writeText(xrayConfigJson)
@@ -340,7 +344,10 @@ class ZirgozarVpnService : VpnService() {
                         if (isLocalPortOpen(XRAY_SOCKS_PORT)) { xrayReady = true; break }
                         Thread.sleep(250)
                     }
-                    if (!xrayReady || stopping.get()) throw IllegalStateException("موتور مسیریابی Xray آماده نشد. لاگ را بررسی کنید.")
+                    if (!xrayReady || stopping.get()) {
+                        val detail = if (lastXrayError.isNotBlank()) " ($lastXrayError)" else " لاگ را بررسی کنید."
+                        throw IllegalStateException("موتور مسیریابی Xray آماده نشد.$detail")
+                    }
                 }
 
                 if (needAetherOverNode) {
@@ -359,7 +366,7 @@ class ZirgozarVpnService : VpnService() {
                     var ready = false
                     for (i in 1..120) {
                         if (stopping.get() || !proc.isAlive) break
-                        if (isLocalPortOpen(BACKEND_SOCKS_PORT)) { ready = true; break }
+                        if (isSocks5HandshakeReady(BACKEND_SOCKS_PORT)) { ready = true; break }
                         Thread.sleep(500)
                     }
                     if (!ready || stopping.get()) throw IllegalStateException("اتصال زنجیره‌ای Aether روی سرور آماده نشد.")
@@ -711,6 +718,9 @@ class ZirgozarVpnService : VpnService() {
                                     VpnStateStore.recordConnection(m.groupValues[1], m.groupValues[2])
                                 }
                             } else {
+                                if (tag == "Xray" && (l.contains("Failed to start") || l.contains("common/errors") || l.contains("infra/conf"))) {
+                                    lastXrayError = l.takeLast(220)
+                                }
                                 VpnStateStore.appendLog("[$tag] $l")
                             }
                         }
@@ -724,6 +734,29 @@ class ZirgozarVpnService : VpnService() {
         return try {
             Socket().use { socket -> socket.connect(InetSocketAddress("127.0.0.1", port), 250); true }
         } catch (_: Throwable) { false }
+    }
+
+    private fun isSocks5HandshakeReady(port: Int, timeoutMs: Int = 800): Boolean {
+        return try {
+            Socket().use { s ->
+                s.soTimeout = timeoutMs
+                s.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
+                val out = s.getOutputStream()
+                val inp = s.getInputStream()
+                out.write(byteArrayOf(0x05, 0x01, 0x00))
+                out.flush()
+                val rep = ByteArray(2)
+                var read = 0
+                while (read < 2) {
+                    val r = inp.read(rep, read, 2 - read)
+                    if (r <= 0) return false
+                    read += r
+                }
+                rep[0] == 0x05.toByte() && rep[1] == 0x00.toByte()
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun terminateSafely(proc: Process?) {

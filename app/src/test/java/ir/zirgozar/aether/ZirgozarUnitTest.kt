@@ -309,4 +309,39 @@ class ZirgozarUnitTest {
             CoreManager.extractSha256FromText(dgst, "Xray-android-arm64-v8a.zip")
         )
     }
+
+    @Test
+    fun testXrayFlatAndLegacySocksOutbound() {
+        assertEquals(26, TrafficManager.parseXrayMajorVersion("Xray 26.12.22 (Xray, Penetrates Everything.)"))
+        assertEquals(25, TrafficManager.parseXrayMajorVersion("Xray 25.3.6 (Xray)"))
+        assertNull(TrafficManager.parseXrayMajorVersion("unknown output"))
+
+        val flat = TrafficManager.buildSocksOutboundJson(10818, flatSettings = true, tag = "proxy")
+        val flatSettings = flat.getJSONObject("settings")
+        assertEquals("proxy", flat.getString("tag"))
+        assertEquals("socks", flat.getString("protocol"))
+        assertEquals("127.0.0.1", flatSettings.getString("address"))
+        assertEquals(10818, flatSettings.getInt("port"))
+        assertFalse(flatSettings.has("servers"))
+
+        val legacy = TrafficManager.buildSocksOutboundJson(10818, flatSettings = false, tag = "aether-entry")
+        val servers = legacy.getJSONObject("settings").getJSONArray("servers")
+        assertEquals("aether-entry", legacy.getString("tag"))
+        assertEquals("127.0.0.1", servers.getJSONObject(0).getString("address"))
+        assertEquals(10818, servers.getJSONObject(0).getInt("port"))
+    }
+
+    @Test
+    fun testPureSingleCoreAcceptsOffChainMode() {
+        val cfg = AetherConfig(activeEngine = "aether", pureSingleCore = true, chainMode = "off", allowLan = false)
+        assertTrue(TunnelConfigFactory.canUsePureSingleCore(cfg))
+    }
+
+    @Test
+    fun testAetherConfigSanitizesInvalidScanMode() {
+        val cfg = AetherConfig(scan = "fast")
+        val cmd = cfg.buildAetherCommand(java.io.File("/tmp/aether"), java.io.File("/tmp"), 10818)
+        val idx = cmd.indexOf("--scan")
+        assertTrue(idx >= 0 && cmd[idx + 1] == "balanced")
+    }
 }
