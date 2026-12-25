@@ -878,7 +878,10 @@ object AetherConfigForge {
                                         val m2 = P_EDGE.matcher(l)
                                         if (m2.find()) discoveredEdge = m2.group(1) ?: discoveredEdge
                                     }
-                                    if (l.contains("ERROR", true) || l.contains("WARN", true) || l.contains("status: 400")) {
+                                    val isHarmlessNoise = l.contains("netlinkrib: permission denied", true) ||
+                                        l.contains("socksPeekByte", true) ||
+                                        l.contains("host has no IPv6 route", true)
+                                    if (!isHarmlessNoise && (l.contains("ERROR", true) || l.contains("WARN", true) || l.contains("status: 400"))) {
                                         lastErrLine = l.takeLast(140)
                                     }
                                 }
@@ -1007,27 +1010,47 @@ object AetherConfigForge {
                     VpnStateStore.appendLog("[WARP-Matrix] ⚡ توقف زودهنگام: $fastWins مسیر سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
                 } else if (running.get() && heavyWave.isNotEmpty()) {
                     // If Wave 1 already found fast direct WARP IPs, skip redundant live auto-scan and focus Wave 2 on Psiphon & Tor!
-                    val h2Won = foundList.any { it.config.protocol == "masque" && it.config.transport == "h2" }
+                    val bestH2Win = foundList
+                        .filter { it.config.protocol == "masque" && it.config.transport == "h2" }
+                        .minByOrNull { it.pingMs }
                     val bestH3Win = foundList
                         .filter { it.config.protocol == "masque" && it.config.transport == "h3" }
                         .minByOrNull { it.pingMs }
-                    val adaptedHeavy = if (!h2Won && bestH3Win != null) {
-                        val h3Peer = bestH3Win.endpoint.ifBlank { bestH3Win.config.peer }
-                        VpnStateStore.appendLog("[WARP-Matrix] 🔄 H2 پاسخ نداد ولی H3 موفق بود ($h3Peer)؛ حامل سایفون/تور به H3 تغییر کرد.")
-                        heavyWave.map { r ->
-                            if (!r.autoScan && (r.config.psiphon == "chain" || r.config.tor == "chain")) {
-                                r.copy(
-                                    subtitle = "$h3Peer (H3) → ${if (r.config.tor == "chain") "Tor" else "Psiphon"}",
-                                    config = r.config.copy(
-                                        transport = "h3",
-                                        peer = h3Peer,
-                                        layer1AetherTcpCleanIp = false
+                    val adaptedHeavy = when {
+                        bestH2Win != null -> {
+                            val h2Peer = bestH2Win.endpoint.ifBlank { bestH2Win.config.peer }
+                            VpnStateStore.appendLog("[WARP-Matrix] ⚡ حامل سایفون/تور روی IP برنده H2 تنظیم شد: $h2Peer")
+                            heavyWave.map { r ->
+                                if (!r.autoScan && (r.config.psiphon in setOf("chain", "reverse") || r.config.tor in setOf("chain", "reverse"))) {
+                                    r.copy(
+                                        waitSec = r.waitSec.coerceAtLeast(30),
+                                        config = r.config.copy(
+                                            transport = "h2",
+                                            peer = h2Peer,
+                                            layer1AetherTcpCleanIp = true
+                                        )
                                     )
-                                )
-                            } else r
+                                } else r
+                            }
                         }
-                    } else {
-                        heavyWave
+                        bestH3Win != null -> {
+                            val h3Peer = bestH3Win.endpoint.ifBlank { bestH3Win.config.peer }
+                            VpnStateStore.appendLog("[WARP-Matrix] 🔄 H2 پاسخ نداد ولی H3 موفق بود ($h3Peer)؛ حامل سایفون/تور به H3 تغییر کرد.")
+                            heavyWave.map { r ->
+                                if (!r.autoScan && (r.config.psiphon == "chain" || r.config.tor == "chain")) {
+                                    r.copy(
+                                        waitSec = r.waitSec.coerceAtLeast(30),
+                                        subtitle = "$h3Peer (H3) → ${if (r.config.tor == "chain") "Tor" else "Psiphon"}",
+                                        config = r.config.copy(
+                                            transport = "h3",
+                                            peer = h3Peer,
+                                            layer1AetherTcpCleanIp = false
+                                        )
+                                    )
+                                } else r
+                            }
+                        }
+                        else -> heavyWave
                     }
                     val wave2Targets = if (!fullTournament && fastWins >= EARLY_EXIT_FAST_COUNT) {
                         adaptedHeavy.filter { !it.autoScan }

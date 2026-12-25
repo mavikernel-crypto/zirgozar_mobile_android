@@ -279,8 +279,19 @@ object WarpAccountManager {
                         return false
                     }
                     activeProc = p
+                    var lastProvErr = ""
                     Thread {
-                        try { p.inputStream.bufferedReader().use { r -> while (r.readLine() != null) {} } } catch (_: Throwable) {}
+                        try {
+                            p.inputStream.bufferedReader().use { r ->
+                                var line: String?
+                                while (r.readLine().also { line = it } != null) {
+                                    val l = line ?: continue
+                                    if (l.contains("ERROR", true) || l.contains("WARN", true) || l.contains("api:", true)) {
+                                        lastProvErr = l.takeLast(140)
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) {}
                     }.apply { isDaemon = true; start() }
 
                     val deadline = SystemClock.elapsedRealtime() + timeoutMs
@@ -296,7 +307,11 @@ object WarpAccountManager {
                     }
                     killProc(p)
                     activeProc = null
-                    return ok || (targetFile.exists() && targetFile.length() >= MIN_VALID_TOML_BYTES)
+                    val finalOk = ok || (targetFile.exists() && targetFile.length() >= MIN_VALID_TOML_BYTES)
+                    if (!finalOk && lastProvErr.isNotBlank()) {
+                        VpnStateStore.appendLog("[WARP-Account] ($proto) $lastProvErr")
+                    }
+                    return finalOk
                 }
 
                 fun startBootstrapHelper(useTor: Boolean): Int {
