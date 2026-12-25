@@ -1,4 +1,20 @@
-# 🚀 Soomali — زیرگذر موبایل (v15.0 Full 5-Protocol Live Scan)
+<div align="center">
+
+<img src="app/src/main/assets/logo.png" width="136" height="136" alt="Soomali Icon" />
+
+# 🛡️ Soomali — زیرگذر موبایل (v15.0 Full 5-Protocol Live Scan)
+
+> **الهام گرفته از پروژه زیرگذر (Inspired by the Zirgozar project)**
+
+[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029--35)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)
+[![Cores](https://img.shields.io/badge/Engines-5%20Cores%20%2B%20Psiphon%20%2B%20Tor-2563EB?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+[![Build](https://img.shields.io/badge/GitHub%20Actions-Auto%20Signed%20Release-10B981?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/actions)
+[![Security](https://img.shields.io/badge/Security-R8%20%7C%20Biometric%20%7C%20DoH-8B5CF6?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+[![Developer](https://img.shields.io/badge/Developer-maviamin-F59E0B?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+
+</div>
+
+---
 
 **Soomali** یک کلاینت اندروید چند‌هسته‌ای، متن‌باز و ضدفیلتر با معماری **بقا در ۴ لایه** و الهام‌گرفته از پروژه [Zirgozar](https://github.com/dreamboxone/zirgozar) است. این برنامه ۵ هسته قدرتمند شبکه‌ای را به‌صورت یکپارچه کنار هم قرار می‌دهد تا در هر نوع اینترنت (همراه اول، ایرانسل، رایتل، شاتل، مخابرات و وای‌فای) با **یک کلیک** سریع‌ترین و پایدارترین مسیر اتصال به اینترنت آزاد را پیدا و متصل کند.
 
