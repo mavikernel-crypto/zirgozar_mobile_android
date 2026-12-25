@@ -1,113 +1,75 @@
-<div align="center">
+# 🚀 Soomali — زیرگذر موبایل (v15.0 Full 5-Protocol Live Scan)
 
-<img src="app/src/main/assets/logo.png" width="136" height="136" alt="Soomali Icon" />
-
-# 🛡️ Soomali (v13.1 Survival)
-
-> **الهام گرفته از پروژه زیرگذر (Inspired by the Zirgozar project)**
-
-**کلاینت چندهسته‌ای، فوق‌سریع، کم‌مصرف و متن‌باز اندروید برای دسترسی به اینترنت آزاد با تفکیک هوشمند ترافیک ایران**
-
-[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029--35)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)
-[![Cores](https://img.shields.io/badge/Engines-5%20Cores%20%2B%20Psiphon%20%2B%20Tor-2563EB?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
-[![Build](https://img.shields.io/badge/GitHub%20Actions-Auto%20Signed%20Release-10B981?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/mavikernel-crypto/zirgozar_mobile_android/actions)
-[![Security](https://img.shields.io/badge/Security-R8%20%7C%20Biometric%20%7C%20DoH-8B5CF6?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
-[![Developer](https://img.shields.io/badge/Developer-maviamin-F59E0B?style=for-the-badge)](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
-
-</div>
+**Soomali** یک کلاینت اندروید چند‌هسته‌ای، متن‌باز و ضدفیلتر با معماری **بقا در ۴ لایه** و الهام‌گرفته از پروژه [Zirgozar](https://github.com/dreamboxone/zirgozar) است. این برنامه ۵ هسته قدرتمند شبکه‌ای را به‌صورت یکپارچه کنار هم قرار می‌دهد تا در هر نوع اینترنت (همراه اول، ایرانسل، رایتل، شاتل، مخابرات و وای‌فای) با **یک کلیک** سریع‌ترین و پایدارترین مسیر اتصال به اینترنت آزاد را پیدا و متصل کند.
 
 ---
 
-## 🌟 معرفی پروژه
+## ✨ قابلیت‌های کلیدی نسخه v15.0
 
-**Soomali (Soomali)** نسخه بومی، مهندسی‌شده و کاملاً مستقل اندروید با الهام از معماری **Zirgozar OpenWrt** است. این اپلیکیشن به‌جای تکیه بر یک پروتکل واحد، **۵ هسته قدرتمند شبکه‌ای** را همراه با باینری‌های **Psiphon** و **Tor (Lyrebird)** در یک رابط کاربری سینمایی، فوق‌سریع و بهینه‌شده برای مصرف ناچیز باتری و رم گرد هم آورده است.
-
----
-
-## 🚀 معماری ۵ هسته‌ای + سایفون و تور
-
-| هسته (Core) | پروتکل‌ها و قابلیت‌های کلیدی | کاربرد اصلی |
+### 1. پنج هسته یکپارچه در یک اپلیکیشن
+| هسته | فایل باینری | نقش و پروتکل‌ها |
 | :--- | :--- | :--- |
-| **🛡️ Aether Core** | `MASQUE (HTTP/2 & HTTP/3)`، `WireGuard`، `Wg-over-MASQUE`، `MiM`، `Gool`، `ECH`، `Noize`، `Fragment` + **Psiphon Chain/Reverse/Only** و **Tor** | اتصال رایگان و پایدار با کلودفلر WARP + مخفی‌سازی کامل IP مبدا با خروجی آلمان/هلند/آمریکا (مناسب هوش مصنوعی) |
-| **🔥 Patterniha (پترنیها)** | هسته اختصاصی Xray-Patterniha + دریافت و تست پینگ خودکار اکانت‌های رایگان ساعتی | دسترسی سریع و یک‌کلیکی به سرورهای رایگان آماده |
-| **⚡ Xray-core** | `VLESS (Reality / Vision / XHTTP / WS / gRPC)`، `VMess`، `Trojan`، `Shadowsocks` + **توزیع بار (Load Balancing)** و **Fragment/Mux سراسری** | پایدارترین موتور برای کانفیگ‌های شخصی، اشتراک‌ها و تفکیک ترافیک ایران |
-| **📦 sing-box** | `Hysteria2`، `TUIC`، `WireGuard` و شناسایی `AmneziaWG` | بالاترین سرعت در شبکه‌های دارای پکت‌لاس و اختلال UDP |
-| **🌐 Mihomo (Clash Meta)** | پشتیبانی کامل از فایل‌های `YAML` کلش و Rule-Providerها | اجرای مستقیم پروفایل‌های حرفه‌ای Clash |
+| **Aether Core (v2.5+)** | `libaether.so` | تونل آزاد کلودفلر WARP در ۵ پروتکل (`MASQUE H2/H3`، `WireGuard`، `WG روی MASQUE`، `Gool کلاسیک` و `MASQUE دوبل MIM`) به همراه **Psiphon** (`libpsiphon.so`) و **Tor / Lyrebird PT** (`liblyrebird.so`) |
+| **Xray-core (v26+ Auto-Compat)** | `libxray.so` | موتور مرکزی مسیریابی، تفکیک هوشمند ترافیک ایران (Split-DNS و GeoIP/GeoSite)، و پشتیبانی کامل از `VLESS`، `VMess`، `Trojan`، `Shadowsocks`، `Reality` و `XHTTP` |
+| **Xray Patterniha** | `libxray_patterniha.so` | هسته اختصاصی پترنیها با پشتیبانی از `FinalMask` و اکانت‌های رایگان |
+| **sing-box** | `libsingbox.so` | پشتیبانی بومی از `Hysteria2`، `TUIC`، `AnyTLS`، `ShadowTLS` و کانفیگ‌های استاندارد `WireGuard (.conf / wireguard://)` |
+| **Mihomo (Clash Meta)** | `libmihomo.so` | اجرای مستقیم کانفیگ‌های `YAML` کلش متا |
 
 ---
 
-## ✨ قابلیت‌های کلیدی و متمایز (نسخه ۱۲.۵ Sovereign)
+### 2. سه موتور هوشمند کشف و اتصال در صفحه اصلی (بدون تداخل)
+هر سه دکمه به‌صورت مستقل با **صف کاری پویا (`ExecutorCompletionService`)**، **پروب موازی SOCKS5 با Remote-DNS** و **جداسازی کامل پورت‌ها (Zero-Collision)** کار می‌کنند:
 
-### 🤖 هوش مصنوعی و ابزارهای هوشمند
-* **حالت ویژه هوش مصنوعی (AI Mode):** تنظیم یک‌کلیکی `Aether MASQUE H2 + Psiphon (DE)` به همراه مسیریابی اختصاصی برای **ChatGPT، Gemini، Claude، Grok، Perplexity، Copilot و AI Studio** جهت حذف خطاهای 403 و کپچا.
-* **سنجش ۴تایی سلامت هوش مصنوعی (AI Unlock Checker):** تست موازی و ۳ ثانیه‌ای وضعیت باز بودن **ChatGPT، Gemini، Claude و YouTube** با نمایش تیک سبز/قرمز و پینگ دقیق.
-* **دستیار هوشمند اپراتور (ISP Auto-Tuner):** تشخیص خودکار شبکه (Wi-Fi یا دیتای موبایل) و اعمال بهترین ترکیب ضد فیلتر.
-* **تست سرعت واقعی (Speed Benchmark):** سنجش سرعت واقعی دانلود تونل (Mbps).
-
-### 🧭 مدیریت ترافیک، اشتراک و شبکه
-* **تفکیک هوشمند ترافیک ایران (Split-Routing + Split-DNS):** عبور مستقیم سایت‌ها و بانک‌های ایرانی (`geosite:ir` و `.ir`) و عبور امن سایت‌های خارجی از تونل، با پشتیبانی از **DoH / DoT** و DNSهای **شکن (Shecan)، ۴۰۳ و رادار گیم**.
-* **تست‌کننده مسیر دامنه (GeoView):** بررسی آنی اینکه هر دامنه یا IP به `Direct`، `Proxy` یا `Block` هدایت می‌شود.
-* **مانیتور زنده اتصالات (Live Connections Inspector):** مشاهده لحظه‌ای دامنه‌های در حال عبور با دکمه یک‌کلیکی تغییر مسیر به «مستقیم» یا «تونل».
-* **اسپلیت تونلینگ برنامه‌ها (Per-App Split Tunneling):** انتخاب خودکار اپلیکیشن‌های ایرانی و بانکی برای دور زدن VPN.
-* **مدیریت پیشرفته اشتراک‌ها:** فیلتر کلیدواژه‌ای (`Keep / Discard`)، غربال واقعی دو مرحله‌ای (`Real-Delay Sift`)، توزیع بار (`leastPing / leastLoad`) و سوئیچ خودکار در صورت قطعی (`Auto-Failover`).
-* **اتصال زنجیره‌ای (Chain Proxy):** امکان اجرای سرور Xray روی Aether (یا برعکس) برای عبور از فیلترینگ شدید با IP ثابت.
-
-### ⚡ تجربه کاربری، پایداری و ابزارهای سیستمی
-* **توقف موقت و ادامه زیر ۱ ثانیه (Instant Pause / Resume):** آزاد کردن رابط VPN بدون خاموش کردن هسته Aether + Psiphon برای اتصال مجدد آنی.
-* **پروکسی یک‌کلیکی تلگرام و حالت `Proxy-Only`:** اتصال مستقیم تلگرام به پروکسی محلی `127.0.0.1:10808` حتی بدون اشغال اسلات VPN گوشی.
-* **اشتراک‌گذاری فیلترشکن روی هات‌اسپات (LAN Proxy):** اشتراک امن با نام کاربری و رمز عبور دلخواه برای لپ‌تاپ و کنسول.
-* **آپدیت ۱۰۰٪ درون‌برنامه‌ای (In-App Updater):** دانلود مستقیم نسخه جدید با نوار پیشرفت زنده و نصب روی همان صفحه بدون خروج به مرورگر.
-* **امکانات بومی اندروید:** ویجت صفحه اصلی، کاشی نوار اعلان (Quick Settings Tile)، میانبر آیکون (Long-Press Toggle)، شروع خودکار پس از ریستارت (`Start on Boot`)، بکاپ کامل JSON و اسکنر/سازنده کد QR.
-* **رابط کاربری سینمایی (Bento Grid):** چیدمان دو ردیفه و منظم هسته‌ها، نمودار مصرف ۷ روزه و ۳ تم ظاهری (**Cinema Night**، **AMOLED Black** و **Emerald**).
+1. **🆘 شکارچی خودکار اینترنت آزاد (`Auto-Rescue` + حالت SOS فوق‌سریع):**
+   * تمام مسیرهای موجود (سرورهای پین‌شده، اشتراک‌های برتر، Cloudflare Worker XHTTP، لایه ۱ کلودفلر TCP/443، `WG روی MASQUE`، `WireGuard Aggressive`، `Psiphon` و `Tor`) را بدون قطع‌ووصلی مداوم VPN تست می‌کند.
+   * با فعال کردن تیک **«⚡ حالت SOS فوق‌سریع»** به محض پیدا شدن اولین مسیر سالم متوقف شده و نتیجه را آماده اتصال نمایش می‌دهد.
+2. **🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها):**
+   * پیش‌فیلتر دو مرحله‌ای **TCP + TLS/SNI** روی استخر IPهای تمیز کلودفلر، تفکیک کامل استخر TCP (`162.159.198.x / 199.x`) و استخر UDP وایرگارد (`162.159.192.x / 195.x` با پورت‌های `894، 2408، 500، 1701، 4500، 987`) و توقف هوشمند (`Early-Exit`).
+   * دارای تیک اختیاری **«🧅 شامل تست سایفون و تور روشن (Psiphon + Tor)»** برای یافتن مسیرهای IP غیرابر.
+3. **🧠 تست عمیق تمام ۵ پروتکل در تمام حالات (سرعت بالا):**
+   * **تورنمنت کامل و پرسرعت** با همزمانی تطبیقی تا **۵ اسلات همزمان** (متناسب با رم و تعداد هسته‌های CPU گوشی).
+   * هر **۵ پروتکل اتر** (`MASQUE H2/H3`، `WireGuard`، `WG-over-MASQUE H2/H3`، `Gool کلاسیک` و `MIM H2`) را همراه با ترکیب‌های معتبر `Noize` (`firewall / gfw / balanced / aggressive / light`)، اثر انگشت TLS (`chrome / firefox / go`)، `Fragment`، چرخش `SNI`، تمام حالت‌های **Psiphon** (`chain / reverse / only` و `DE Direct / NL CDN`)، تمام حالت‌های **Tor** (`chain / reverse / only`) و اسکن زنده (`--scan turbo`) بررسی می‌کند.
+   * روی هر کارت نتیجه، ۳ دکمه **`⚡ اتصال`**، **`➕ اشتراک`** و **`📋 کپی`** در دسترس است و تا زمانی که روی اتصال نزنید، تنظیمات فعلی شما دستکاری نمی‌شود.
 
 ---
 
-## 🔋 مهندسی مصرف باتری، رم و کنترل حرارت (Eco Architecture)
-
-Soomali به‌طور اختصاصی برای **خنک ماندن گوشی و کمترین مصرف باتری** در استفاده ۲۴ ساعته مهندسی شده است:
-* **محدودسازی هسته‌های Go:** اجرای Xray، پترنیها، sing-box و Mihomo با `GOMAXPROCS=2`، `GOMEMLIMIT=32MiB` و `GOGC=25` برای جلوگیری از بیدار شدن هسته‌های پرحرارت پردازنده.
-* **پروفایل کم‌مصرف Aether و tun2socks:** اجرای Aether با `--perf low`، نصف شدن استک `tun2socks` (`40960`) و پشتیبانی کامل از `UDP ASSOCIATE` بدون اسپم لاگ.
-* **خواب هوشمند شبانه (Smart Sleep Timer):** اگر صفحه گوشی بیش از ۳۰ دقیقه خاموش باشد و دانلود فعالی در جریان نباشد، تونل به‌صورت خودکار وارد حالت `Pause` می‌شود و با روشن شدن صفحه در کمتر از ۱ ثانیه `Resume` می‌گردد.
-* **پولینگ تطبیقی با وضعیت صفحه:** هنگام خاموش بودن صفحه، حلقه آمار از ۱ ثانیه به ۵ ثانیه کند شده و رندر ویجت و تست‌های Watchdog متوقف می‌شوند تا مودم 4G/5G وارد خواب عمیق (Deep Doze) شود.
+### 3. مدیریت و ساخت خودکار اکانت رایگان WARP (WireGuard + MASQUE)
+* در بخش **«🔑 اکانت رایگان WARP»** وضعیت دو فایل هویت `aether-wg.toml` و `aether-masque.toml` بدون نمایش کلیدهای خصوصی نمایش داده می‌شود.
+* دکمه‌های **«🔑 ساخت / بررسی اکانت»** و **«🔄 تمدید اکانت وایرگارد»** ابتدا با `--fragment` مستقیم، سپس از داخل تونل فعال و در صورت فیلترینگ شدید با پل موقت **Psiphon / Tor** اکانت جدید را در پوشه موقت می‌سازند و با حفظ نسخه پشتیبان `.bak` به‌صورت اتمی جایگزین می‌کنند.
+* امکان افزودن یک‌کلیکی وایرگارد به اشتراک‌ها (`➕ وایرگارد به اشتراک`) و استخراج/کپی فرمت استاندارد `.conf` (`📤 کپی .conf وایرگارد`).
 
 ---
 
-## 🔒 امنیت و حریم خصوصی
-
-* **مبهم‌سازی و بهینه‌سازی کد (R8 / ProGuard):** فعال در بیلد Release همراه با حذف منابع اضافی (`isShrinkResources = true`).
-* **قفل بیومتریک (اثر انگشت / رمز گوشی):** محافظت از کانفیگ‌ها و اشتراک‌های شخصی هنگام ورود به برنامه.
-* **سپر حریم خصوصی (`FLAG_SECURE`):** جلوگیری از اسکرین‌شات و مخفی‌سازی محتوای اپ در صفحه برنامه‌های اخیر.
-* **ایزوله‌سازی کامل WebView و شبکه:** بارگذاری رابط کاربری از طریق `WebViewAssetLoader`، مسدودسازی کامل `allowFileAccess`، `allowBackup="false"` و `usesCleartextTraffic="false"`.
-* **محافظت از نشت IPv6 و DNS:** مسیریابی کامل `::/0` و عبور امن `DoH` از داخل تونل.
-
----
-
-## 📥 دانلود و نصب
-
-1. به بخش **[Releases](https://github.com/mavikernel-crypto/zirgozar_mobile_android/releases)** همین مخزن بروید.
-2. آخرین فایل APK منتشرشده (`Zirgozar-Mobile-Soomali-v13.1-Survival-APKs`) را دانلود و روی گوشی اندروید ۱۰ به بالا نصب کنید.
-3. برای آپدیت‌های بعدی، کافی است از داخل خود برنامه وارد تب **هسته‌ها** شوید و روی **«بررسی نسخه جدید»** بزنید تا آپدیت به‌صورت خودکار داخل برنامه دانلود و نصب شود.
+### 4. پایداری، امنیت و ابزارهای تشخیصی
+* **سازگاری خودکار با Xray 26+:** تشخیص خودکار نسخه هسته Xray؛ پشتیبانی همزمان از فرمت جدید تخت `settings.address/port` (نسخه ۲۶ به بالا) و فرمت کلاسیک `settings.servers` (نسخه‌های قدیمی‌تر).
+* **به‌روزرسانی هسته‌ها با Remote-DNS (`CoreManager`):** عبور درخواست‌های GitHub API و دانلود باینری‌ها از تونل SOCKS5 با Remote-DNS (`ATYP=0x03`) برای رفع کامل خطای `Unable to resolve host`، همراه با بررسی **SHA256** و هدر **ELF**.
+* **حالت تک‌هسته‌ای خالص (`Zero-Xray Pure`):** حذف Xray میانی در حالت Aether / sing-box / Mihomo برای صرفه‌جویی ~۲۵ مگابایت رم.
+* **امنیت رابط کاربری (Anti-XSS):** کل رابط وب بدون حتی یک مورد `innerHTML` و با DOM خالص (`mkEl` و `replaceChildren`)، `allowBackup="false"` و `usesCleartextTraffic="false"` پیاده‌سازی شده است.
+* **ابزارهای کامل شبکه:** تست نشت IP/DNS (`LeakChecker`)، بررسی باز بودن سرویس‌های هوش مصنوعی (`AiUnlockChecker` برای ChatGPT / Gemini / Claude)، سنجش کیفیت واقعی، تفکیک اپ‌ها (`Split Tunneling`)، قفل بیومتریک، بکاپ رمزگذاری‌شده AES و اشتراک‌گذاری هات‌اسپات با احراز هویت.
 
 ---
 
-## 🛠️ راهنمای بیلد خودکار با امضای ثابت (GitHub Actions)
+## 🛠️ راهنمای بیلد و انتشار خودکار در GitHub Actions
 
-این پروژه با **GitHub Actions** به‌صورت خودکار جدیدترین نسخه تمام ۵ هسته (`Aether`، `Psiphon`، `Lyrebird`، `Xray`، `Patterniha`، `sing-box`، `Mihomo`) و فایل‌های `GeoIP / Geosite` را دانلود و APK نهایی را بیلد می‌کند.
+پروژه دارای پایپ‌لاین کاملاً خودکار **Auto Core-Watcher** در `.github/workflows/build-apk.yml` است که به‌صورت روزانه آخرین نسخه هر ۵ هسته + `libpsiphon.so` + `liblyrebird.so` + `hev-socks5-tunnel.aar` و قوانین `geoip/geosite` ایران را دریافت کرده، تست‌های واحد (`testReleaseUnitTest`) را اجرا می‌کند، APKهای `arm64-v8a`، `armeabi-v7a` و `universal` را می‌سازد و با `apksigner verify` امضای آن‌ها را تایید می‌کند.
 
-برای حفظ امضای ثابت (جهت نصب آپدیت‌ها بدون نیاز به حذف نسخه قبلی)، ۴ کلید زیر را در مسیر `Settings → Secrets and variables → Actions` مخزن خود ثبت کنید:
-
-| نام Secret | توضیحات |
-| :--- | :--- |
-| `KEYSTORE_BASE64` | خروجی Base64 فایل `release.jks` (قابل تولید با اسکریپت `generate-keystore.ps1`) |
-| `KEYSTORE_PASSWORD` | رمز فایل Keystore |
-| `KEY_ALIAS` | نام مستعار کلید (پیش‌فرض: `zirgozar`) |
-| `KEY_PASSWORD` | رمز کلید خصوصی |
+### پیش‌نیاز امضای APK (GitHub Repository Secrets)
+برای جلوگیری از خطای نصب اندروید (`App not installed as package appears to be invalid`)، از اسکریپت `generate-keystore.ps1` برای ساخت `release.jks` استفاده کرده و این ۴ مقدار را در **Settings → Secrets and variables → Actions** ثبت کنید:
+* `KEYSTORE_BASE64` — محتوای Base64 فایل `release.jks`
+* `KEYSTORE_PASSWORD` *(یا `ZIRGOZAR_STORE_PASS`)*
+* `KEY_ALIAS` *(یا `ZIRGOZAR_KEY_ALIAS`)*
+* `KEY_PASSWORD` *(یا `ZIRGOZAR_KEY_PASS`)*
 
 ---
 
-<div align="center">
+## ⚡ راهنمای سریع استفاده روی هر اینترنت
+1. در صفحه اصلی روی **«🔑 ساخت / بررسی اکانت»** بزنید تا هر دو هویت رایگان `WireGuard` و `MASQUE` آماده شوند.
+2. با هر اینترنت جدید، یک‌بار **«🧠 تست عمیق تمام ۵ پروتکل در تمام حالات (سرعت بالا)»** را بزنید.
+3. از لیست نتایج (مرتب‌شده از کمترین پینگ)، روی **`⚡ اتصال`** سریع‌ترین مسیر بزنید و ۲ تا ۳ کانفیگ برتر را با **`➕ اشتراک`** ذخیره کنید تا دفعات بعد بدون نیاز به اسکن متصل شوید.
+4. اگر در شرایط اختلال شدید هیچ مسیر مستقیمی جواب نداد، از نتایج **Psiphon** یا **Tor** در همان لیست یا دکمه **«🆘 شکارچی خودکار»** استفاده کنید.
 
-ساخته و بهینه‌سازی‌شده با ❤️ توسط **maviamin**  
-مخزن رسمی: [mavikernel-crypto/zirgozar_mobile_android](https://github.com/mavikernel-crypto/zirgozar_mobile_android)
+---
 
-</div>
+## 📄 مجوز و اعتبار
+* طراحی، توسعه و بهینه‌سازی اندروید: **maviamin**
+* الهام‌گرفته از پروژه متن‌باز **Zirgozar** و متکی بر هسته‌های متن‌باز `Aether`، `Xray-core`، `sing-box`، `Mihomo` و `hev-socks5-tunnel`.

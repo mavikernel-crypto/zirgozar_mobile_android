@@ -236,8 +236,8 @@ class ZirgozarUnitTest {
 
     @Test
     fun testDynamicConcurrencyTiers() {
-        assertEquals(4 to 3, WarpAccountManager.computeConcurrencyTier(8192L, 8))
-        assertEquals(3 to 3, WarpAccountManager.computeConcurrencyTier(4096L, 4))
+        assertEquals(5 to 4, WarpAccountManager.computeConcurrencyTier(8192L, 8))
+        assertEquals(4 to 3, WarpAccountManager.computeConcurrencyTier(4096L, 4))
         assertEquals(2 to 2, WarpAccountManager.computeConcurrencyTier(2048L, 4))
     }
 
@@ -343,5 +343,41 @@ class ZirgozarUnitTest {
         val cmd = cfg.buildAetherCommand(java.io.File("/tmp/aether"), java.io.File("/tmp"), 10818)
         val idx = cmd.indexOf("--scan")
         assertTrue(idx >= 0 && cmd[idx + 1] == "balanced")
+    }
+
+    @Test
+    fun testCoreManagerVersionTokenExtraction() {
+        assertEquals("1.11.4", CoreManager.extractVersionToken("sing-box version 1.11.4"))
+        assertEquals("v2.5.0", CoreManager.extractVersionToken("Aether v2.5.0"))
+        assertEquals("26.12.22", CoreManager.extractVersionToken("Xray 26.12.22 (Xray, Penetrates Everything.)"))
+        assertNull(CoreManager.extractVersionToken("version unknown"))
+    }
+
+    @Test
+    fun testFullAetherTournamentCoversAllFiveProtocolsAndModes() {
+        val recipes = AetherConfigForge.buildFullTournamentRecipesPure(
+            base = AetherConfig(),
+            ispDisplayName = "Wi-Fi",
+            cachedWinnerId = null,
+            hasPsiphon = true,
+            reachableCleanIps = listOf("162.159.198.231:443"),
+            wgUdpEndpoints = listOf("162.159.192.11:894", "162.159.192.11:2408", "162.159.192.1:500")
+        )
+        val protos = recipes.map { it.config.protocol }.toSet()
+        assertTrue(protos.containsAll(setOf("masque", "wg", "wg-over-masque", "gool", "mim")))
+        val psiModes = recipes.map { it.config.psiphon }.toSet()
+        assertTrue(psiModes.containsAll(setOf("off", "chain", "reverse", "only")))
+        val torModes = recipes.map { it.config.tor }.toSet()
+        assertTrue(torModes.containsAll(setOf("off", "chain", "reverse", "only")))
+
+        val liveScans = recipes.filter { it.autoScan }
+        val liveScanProtos = liveScans.map { it.config.protocol }.toSet()
+        assertTrue(liveScanProtos.containsAll(setOf("masque", "wg", "wg-over-masque", "gool", "mim")))
+        assertTrue(liveScans.any { it.config.protocol == "masque" && it.config.transport == "h2" })
+        assertTrue(liveScans.any { it.config.protocol == "masque" && it.config.transport == "h3" })
+        for (ls in liveScans) {
+            assertEquals("", ls.config.peer)
+            assertEquals("turbo", ls.config.scan)
+        }
     }
 }

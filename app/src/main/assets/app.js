@@ -213,8 +213,11 @@ window.__onAndroidEvent = function(event, data) {
     }
   } else if (event === 'aether_forge_done') {
     window._aetherForgeActive = false;
+    window._aetherFullMatrixActive = false;
     const btn = document.getElementById('aetherForgeBtn');
     if (btn) btn.textContent = '🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها)';
+    const fullBtn = document.getElementById('aetherFullMatrixBtn');
+    if (fullBtn) fullBtn.textContent = '🧠 تست عمیق تمام ۵ پروتکل در تمام حالات (سرعت بالا)';
     const stEl = document.getElementById('aetherForgeStatus');
     if (stEl) {
       stEl.style.display = 'block';
@@ -2047,4 +2050,30 @@ function exportWarpWgConf() {
     if (st) { st.style.display = 'block'; st.style.color = r.ok ? '#6ee7b7' : '#fcd34d'; st.textContent = r.message || ''; }
     showToast(r.message || '');
   } catch (e) {}
+}
+
+function runAetherFullMatrix() {
+  if (!window.ZirgozarAndroid) return;
+  const fullBtn = document.getElementById('aetherFullMatrixBtn');
+  const forgeBtn = document.getElementById('aetherForgeBtn');
+  const stEl = document.getElementById('aetherForgeStatus');
+  const resBox = document.getElementById('aetherForgeResults');
+  if (window._aetherFullMatrixActive || window._aetherForgeActive) {
+    window._aetherFullMatrixActive = false;
+    window._aetherForgeActive = false;
+    ZirgozarAndroid.stopAetherForge();
+    if (fullBtn) fullBtn.textContent = '🧠 تست عمیق تمام ۵ پروتکل در تمام حالات (سرعت بالا)';
+    if (forgeBtn) forgeBtn.textContent = '🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها)';
+    return;
+  }
+  window._aetherFullMatrixActive = true;
+  window._aetherForgeActive = true;
+  if (fullBtn) fullBtn.textContent = '⏹️ توقف تست عمیق ۵ پروتکل...';
+  if (resBox) { resBox.style.display = 'none'; resBox.replaceChildren(); }
+  if (stEl) {
+    stEl.style.display = 'block';
+    stEl.style.color = '#e9d5ff';
+    stEl.textContent = '🧠 تورنمنت پرسرعت ۵ پروتکل (MASQUE / WG / WG-over-MASQUE / Gool / MIM + Noize / SNI / FP + Psiphon / Tor)...';
+  }
+  ZirgozarAndroid.startAetherFullMatrix();
 }

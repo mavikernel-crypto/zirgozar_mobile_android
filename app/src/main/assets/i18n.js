@@ -68,6 +68,7 @@
     '⚡ کانفیگ‌ساز هوشمند اتر (بهترین کانفیگ‌های همین اینترنت)': '⚡ Smart Aether Config Forge (Best for This ISP)',
     '📋 لیست ثابت IPهای تمیز (Warm Pool)': '📋 Persistent Clean IPs (Warm Pool)',
     '➕ افزودن': '➕ Add',
+    '🧠 تست عمیق تمام ۵ پروتکل در تمام حالات (سرعت بالا)': '🧠 Deep 5-Protocol All-Modes Test (High Speed)',
     '🧅 شامل تست سایفون و تور روشن (Psiphon + Tor)': '🧅 Include Psiphon & Tor Modes',
     '🛡️ تست جامع WARP و WireGuard (شکار خودکار بهترین‌ها)': '🛡️ Full WARP & WireGuard Matrix (Auto-Find Best)',
     '⚡ حالت SOS فوق‌سریع (توقف با اولین مسیر سالم)': '⚡ Ultra-Fast SOS (Stop on First Working)',

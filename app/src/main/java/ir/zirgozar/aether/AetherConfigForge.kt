@@ -58,6 +58,7 @@ object AetherConfigForge {
     private val P_WG = Pattern.compile("selected WireGuard endpoint (\\S+)")
     private val P_GOOL = Pattern.compile("gool ready: masque (\\S+) carries wireguard (\\S+)")
     private val P_MIM = Pattern.compile("masque-in-masque ready: (\\S+) \\(outer\\) and (\\S+) \\(inner\\)")
+    private val P_WIW = Pattern.compile("using cloudflare edge (\\S+) \\(outer\\) and (\\S+) \\(inner\\)")
     private val P_EDGE = Pattern.compile("using cloudflare edge (\\S+)")
 
     fun isRunning(): Boolean = running.get()
@@ -455,9 +456,271 @@ object AetherConfigForge {
         )
     }
 
+    fun buildFullTournamentRecipesPure(
+        base: AetherConfig,
+        ispDisplayName: String,
+        cachedWinnerId: String?,
+        hasPsiphon: Boolean,
+        reachableCleanIps: List<String>,
+        wgUdpEndpoints: List<String>
+    ): List<ForgedRecipe> {
+        val baseList = buildMatrixRecipesPure(
+            base = base,
+            ispDisplayName = ispDisplayName,
+            cachedWinnerId = cachedWinnerId,
+            hasPsiphon = hasPsiphon,
+            reachableCleanIps = reachableCleanIps,
+            wgUdpEndpoints = wgUdpEndpoints
+        ).toMutableList()
+
+        val primaryIp = reachableCleanIps.firstOrNull { it.contains(":") && !SurvivalLayersManager.isWireGuardRange(it) }
+            ?: "162.159.198.231:443"
+        val wgPrimary = wgUdpEndpoints.firstOrNull { it.contains(":") && SurvivalLayersManager.isWireGuardRange(it) }
+            ?: "162.159.192.11:894"
+
+        val cleanBase = base.copy(
+            activeEngine = "aether",
+            ech = false,
+            psiphon = "off",
+            tor = "off",
+            innerPeer = ""
+        )
+
+        val extraFast = listOf(
+            // Protocol #4: Gool Classic (WireGuard-in-WireGuard)
+            ForgedRecipe(
+                id = "tour_gool_classic",
+                title = "Gool کلاسیک (WG-in-WG)",
+                subtitle = "$wgPrimary • Noize Balanced • دو لایه وایرگارد",
+                waitSec = 10,
+                config = cleanBase.copy(
+                    protocol = "gool",
+                    transport = "h3",
+                    peer = wgPrimary,
+                    noize = "balanced",
+                    fingerprint = "chrome",
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "Aether Gool Classic ($wgPrimary)"
+                )
+            ),
+            // Anti-DPI GFW + Firefox + www.cloudflare.com SNI
+            ForgedRecipe(
+                id = "tour_masque_gfw_ff",
+                title = "MASQUE H2 (GFW + Firefox)",
+                subtitle = "$primaryIp • SNI: www.cloudflare.com • Fragment",
+                waitSec = 10,
+                config = cleanBase.copy(
+                    protocol = "masque",
+                    transport = "h2",
+                    peer = primaryIp,
+                    sni = "www.cloudflare.com",
+                    noize = "gfw",
+                    fingerprint = "firefox",
+                    fragment = true,
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "Aether H2 GFW/Firefox ($primaryIp)"
+                )
+            ),
+            // WireGuard Light + Go fingerprint
+            ForgedRecipe(
+                id = "tour_wg_light",
+                title = "WireGuard Light (کم‌مصرف)",
+                subtitle = "$wgPrimary • Noize Light • UDP",
+                waitSec = 9,
+                config = cleanBase.copy(
+                    protocol = "wg",
+                    transport = "h3",
+                    peer = wgPrimary,
+                    noize = "light",
+                    fingerprint = "go",
+                    layer1AetherTcpCleanIp = false,
+                    selectedNodeLabel = "WARP WireGuard Light ($wgPrimary)"
+                )
+            )
+        )
+
+        val extraHeavy = mutableListOf<ForgedRecipe>()
+        if (hasPsiphon) {
+            extraHeavy.add(
+                ForgedRecipe(
+                    id = "tour_psiphon_de_direct",
+                    title = "WARP + سایفون آلمان (DE Direct)",
+                    subtitle = "$primaryIp → Psiphon DE • IP ثابت آلمان",
+                    waitSec = 24,
+                    config = cleanBase.copy(
+                        protocol = "masque",
+                        transport = "h2",
+                        peer = primaryIp,
+                        sni = "cloudflareaccess.com",
+                        noize = "firewall",
+                        fingerprint = "chrome",
+                        psiphon = "chain",
+                        psiphonMode = "direct",
+                        region = "DE",
+                        layer1AetherTcpCleanIp = true,
+                        selectedNodeLabel = "WARP + Psiphon DE ($primaryIp)"
+                    ),
+                    isHeavy = true
+                )
+            )
+            extraHeavy.add(
+                ForgedRecipe(
+                    id = "tour_psiphon_reverse_cdn",
+                    title = "سایفون حامل H2 (Reverse CDN)",
+                    subtitle = "Psiphon Reverse (NL/CDN) → WARP H2",
+                    waitSec = 26,
+                    config = cleanBase.copy(
+                        protocol = "masque",
+                        transport = "h2",
+                        peer = primaryIp,
+                        sni = "cloudflareaccess.com",
+                        noize = "firewall",
+                        fingerprint = "firefox",
+                        psiphon = "reverse",
+                        psiphonMode = "cdn",
+                        region = "NL",
+                        layer1AetherTcpCleanIp = true,
+                        selectedNodeLabel = "Psiphon Reverse CDN → WARP"
+                    ),
+                    isHeavy = true
+                )
+            )
+        }
+        extraHeavy.add(
+            ForgedRecipe(
+                id = "tour_tor_reverse",
+                title = "تور حامل H2 (Tor Reverse)",
+                subtitle = "Tor Reverse → WARP H2 • ضد فیلتر سنگین",
+                waitSec = 34,
+                config = cleanBase.copy(
+                    protocol = "masque",
+                    transport = "h2",
+                    peer = primaryIp,
+                    sni = "cloudflareaccess.com",
+                    noize = "firewall",
+                    fingerprint = "chrome",
+                    tor = "reverse",
+                    layer1AetherTcpCleanIp = true,
+                    selectedNodeLabel = "Tor Reverse → WARP H2"
+                ),
+                isHeavy = true
+            )
+        )
+
+        // Live Endpoint Auto-Scan (--scan turbo, peer = "") for ALL remaining protocols
+        extraHeavy.addAll(
+            listOf(
+                ForgedRecipe(
+                    id = "tour_autoscan_masque_h3",
+                    title = "MASQUE H3 (اسکن زنده Turbo)",
+                    subtitle = "شکار زنده IP تمیز QUIC/UDP روی $ispDisplayName",
+                    waitSec = 15,
+                    config = cleanBase.copy(
+                        protocol = "masque",
+                        transport = "h3",
+                        scan = "turbo",
+                        peer = "",
+                        sni = "cloudflareaccess.com",
+                        noize = "firewall",
+                        fingerprint = "chrome",
+                        fragment = false,
+                        layer1AetherTcpCleanIp = false,
+                        selectedNodeLabel = "WARP H3 Live-Scan"
+                    ),
+                    autoScan = true,
+                    isHeavy = true
+                ),
+                ForgedRecipe(
+                    id = "tour_autoscan_wg",
+                    title = "WireGuard (اسکن زنده Turbo)",
+                    subtitle = "شکار زنده اندپوینت UDP وایرگارد روی $ispDisplayName",
+                    waitSec = 16,
+                    config = cleanBase.copy(
+                        protocol = "wg",
+                        transport = "h3",
+                        scan = "turbo",
+                        peer = "",
+                        noize = "aggressive",
+                        fingerprint = "chrome",
+                        fragment = false,
+                        layer1AetherTcpCleanIp = false,
+                        selectedNodeLabel = "WARP WireGuard Live-Scan"
+                    ),
+                    autoScan = true,
+                    isHeavy = true
+                ),
+                ForgedRecipe(
+                    id = "tour_autoscan_wg_over_masque",
+                    title = "WG روی MASQUE (اسکن زنده Turbo)",
+                    subtitle = "شکار زنده تونل دولایه TCP/443 روی $ispDisplayName",
+                    waitSec = 18,
+                    config = cleanBase.copy(
+                        protocol = "wg-over-masque",
+                        transport = "h2",
+                        scan = "turbo",
+                        peer = "",
+                        sni = "cloudflareaccess.com",
+                        noize = "firewall",
+                        fingerprint = "chrome",
+                        fragment = false,
+                        layer1AetherTcpCleanIp = true,
+                        selectedNodeLabel = "WARP WG-over-MASQUE Live-Scan"
+                    ),
+                    autoScan = true,
+                    isHeavy = true
+                ),
+                ForgedRecipe(
+                    id = "tour_autoscan_gool",
+                    title = "Gool کلاسیک (اسکن زنده Turbo)",
+                    subtitle = "شکار زنده دو لایه وایرگارد روی $ispDisplayName",
+                    waitSec = 18,
+                    config = cleanBase.copy(
+                        protocol = "gool",
+                        transport = "h3",
+                        scan = "turbo",
+                        peer = "",
+                        noize = "balanced",
+                        fingerprint = "chrome",
+                        fragment = false,
+                        layer1AetherTcpCleanIp = false,
+                        selectedNodeLabel = "Aether Gool Live-Scan"
+                    ),
+                    autoScan = true,
+                    isHeavy = true
+                ),
+                ForgedRecipe(
+                    id = "tour_autoscan_mim",
+                    title = "MASQUE دوبل MIM (اسکن زنده Turbo)",
+                    subtitle = "شکار زنده دو لایه MASQUE H2 روی $ispDisplayName",
+                    waitSec = 18,
+                    config = cleanBase.copy(
+                        protocol = "mim",
+                        transport = "h2",
+                        scan = "turbo",
+                        peer = "",
+                        sni = "cloudflareaccess.com",
+                        noize = "firewall",
+                        fingerprint = "chrome",
+                        fragment = false,
+                        layer1AetherTcpCleanIp = true,
+                        selectedNodeLabel = "WARP MIM Live-Scan"
+                    ),
+                    autoScan = true,
+                    isHeavy = true
+                )
+            )
+        )
+
+        val fastPart = baseList.filter { !it.isHeavy } + extraFast
+        val heavyPart = baseList.filter { it.isHeavy } + extraHeavy
+        return IspWinnerCache.prioritizeByWinner(fastPart, cachedWinnerId) { it.id } +
+                IspWinnerCache.prioritizeByWinner(heavyPart, cachedWinnerId) { it.id }
+    }
+
     fun startForge(
         context: Context,
         alwaysTestPsiphonTor: Boolean = true,
+        fullTournament: Boolean = false,
         onProgress: (JSONObject) -> Unit,
         onDone: (JSONObject) -> Unit
     ) {
@@ -526,7 +789,12 @@ object AetherConfigForge {
                 val wgPool = EndpointScanner.getWgWarmPool(appCtx)
                 if (!running.get()) return@Thread
 
-                val allRecipes = buildRecipes(appCtx, baseCfg, isp, psiphonBin != null, reachableTcp, wgPool)
+                val cachedWin = IspWinnerCache.getWinnerId(appCtx, "forge", isp.ispKey)
+                val allRecipes = if (fullTournament) {
+                    buildFullTournamentRecipesPure(baseCfg, isp.displayName, cachedWin, psiphonBin != null, reachableTcp, wgPool)
+                } else {
+                    buildRecipes(appCtx, baseCfg, isp, psiphonBin != null, reachableTcp, wgPool)
+                }
                 val fastWave = allRecipes.filter { !it.isHeavy }
                 val heavyWave = allRecipes.filter { it.isHeavy }
                 val totalPlanned = allRecipes.size
@@ -556,6 +824,7 @@ object AetherConfigForge {
                     val port = SLOT_PORTS[slotIdx]
                     val slotDir = prepareSlotStateDir(appCtx, stateDir, slotIdx)
                     var discoveredEdge = recipe.config.peer
+                    var discoveredInner = recipe.config.innerPeer
                     var lastErrLine = ""
 
                     val cmd = recipe.config.buildAetherCommand(
@@ -587,11 +856,23 @@ object AetherConfigForge {
                                     val mWg = P_WG.matcher(l)
                                     if (mWg.find()) discoveredEdge = mWg.group(1) ?: discoveredEdge
                                     val mGool = P_GOOL.matcher(l)
-                                    if (mGool.find()) discoveredEdge = mGool.group(1) ?: discoveredEdge
+                                    if (mGool.find()) {
+                                        discoveredEdge = mGool.group(1) ?: discoveredEdge
+                                        discoveredInner = mGool.group(2) ?: discoveredInner
+                                    }
                                     val mMim = P_MIM.matcher(l)
-                                    if (mMim.find()) discoveredEdge = mMim.group(1) ?: discoveredEdge
-                                    val m2 = P_EDGE.matcher(l)
-                                    if (m2.find()) discoveredEdge = m2.group(1) ?: discoveredEdge
+                                    if (mMim.find()) {
+                                        discoveredEdge = mMim.group(1) ?: discoveredEdge
+                                        discoveredInner = mMim.group(2) ?: discoveredInner
+                                    }
+                                    val mWiw = P_WIW.matcher(l)
+                                    if (mWiw.find()) {
+                                        discoveredEdge = mWiw.group(1) ?: discoveredEdge
+                                        discoveredInner = mWiw.group(2) ?: discoveredInner
+                                    } else {
+                                        val m2 = P_EDGE.matcher(l)
+                                        if (m2.find()) discoveredEdge = m2.group(1) ?: discoveredEdge
+                                    }
                                     if (l.contains("ERROR", true) || l.contains("WARN", true) || l.contains("status: 400")) {
                                         lastErrLine = l.takeLast(140)
                                     }
@@ -632,8 +913,10 @@ object AetherConfigForge {
                                 EndpointScanner.recordWarmEndpoint(appCtx, finalPeer)
                             }
                         }
+                        val finalInner = discoveredInner.ifBlank { recipe.config.innerPeer }
                         val finalCfg = recipe.config.copy(
                             peer = finalPeer,
+                            innerPeer = finalInner,
                             selectedNodeLabel = if (finalPeer.isNotBlank()) "${recipe.title} ($finalPeer)" else recipe.title
                         )
                         val res = ForgedResult(
@@ -650,7 +933,7 @@ object AetherConfigForge {
                         VpnStateStore.appendLog("[WARP-Matrix] ✅ ${res.title} (${finalPeer.ifBlank { "Auto" }}) — ${latencyMs}ms")
 
                         val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
-                        if (!recipe.isHeavy && fastWins >= EARLY_EXIT_FAST_COUNT) {
+                        if (!fullTournament && !recipe.isHeavy && fastWins >= EARLY_EXIT_FAST_COUNT) {
                             shouldCancel.set(true)
                             earlyExit.set(true)
                             killAllActiveProcessesAsync()
@@ -710,7 +993,7 @@ object AetherConfigForge {
                 }
 
                 VpnStateStore.appendLog("[WARP-Matrix] 🛡️ شروع ماتریس جامع WARP/WG ($fastSlots اسلات پویا) روی ${isp.displayName}...")
-                runWaveDynamic(fastWave, fastSlots, stopOnThreshold = true)
+                runWaveDynamic(fastWave, fastSlots, stopOnThreshold = !fullTournament)
 
                 val fastWins = foundList.count { it.pingMs in 1..EARLY_EXIT_MAX_PING_MS }
                 val skippedHeavy = !alwaysTestPsiphonTor && fastWins >= EARLY_EXIT_FAST_COUNT
@@ -719,7 +1002,7 @@ object AetherConfigForge {
                     VpnStateStore.appendLog("[WARP-Matrix] ⚡ توقف زودهنگام: $fastWins مسیر سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
                 } else if (running.get() && heavyWave.isNotEmpty()) {
                     // If Wave 1 already found fast direct WARP IPs, skip redundant live auto-scan and focus Wave 2 on Psiphon & Tor!
-                    val wave2Targets = if (fastWins >= EARLY_EXIT_FAST_COUNT) {
+                    val wave2Targets = if (!fullTournament && fastWins >= EARLY_EXIT_FAST_COUNT) {
                         heavyWave.filter { !it.autoScan }
                     } else {
                         heavyWave

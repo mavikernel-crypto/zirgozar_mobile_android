@@ -917,6 +917,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun startAetherFullMatrix() {
+            if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
+                runOnUiThread {
+                    try {
+                        startService(Intent(this@MainActivity, ZirgozarVpnService::class.java).apply {
+                            action = ZirgozarVpnService.ACTION_STOP
+                        })
+                    } catch (_: Throwable) {}
+                }
+            }
+            AetherConfigForge.startForge(
+                context = this@MainActivity,
+                alwaysTestPsiphonTor = true,
+                fullTournament = true,
+                onProgress = { obj -> emitJsEvent("aether_forge_progress", obj) },
+                onDone = { obj -> emitJsEvent("aether_forge_done", obj) }
+            )
+        }
+
+        @JavascriptInterface
         fun startAetherForgeWithOptions(includePsiphonTor: Boolean) {
             if (VpnStateStore.status == "CONNECTED" || VpnStateStore.status == "CONNECTING") {
                 runOnUiThread {

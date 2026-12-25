@@ -62,8 +62,8 @@ object WarpAccountManager {
 
     fun computeConcurrencyTier(totalRamMb: Long, cpuCores: Int): Pair<Int, Int> {
         return when {
-            totalRamMb >= 6000L && cpuCores >= 6 -> 4 to 3
-            totalRamMb >= 3800L && cpuCores >= 4 -> 3 to 3
+            totalRamMb >= 6000L && cpuCores >= 6 -> 5 to 4
+            totalRamMb >= 3800L && cpuCores >= 4 -> 4 to 3
             else -> 2 to 2
         }
     }
