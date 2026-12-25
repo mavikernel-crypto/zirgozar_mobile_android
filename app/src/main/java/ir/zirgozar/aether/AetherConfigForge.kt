@@ -1035,10 +1035,10 @@ object AetherConfigForge {
                         }
                         bestH3Win != null -> {
                             val h3Peer = bestH3Win.endpoint.ifBlank { bestH3Win.config.peer }
-                            VpnStateStore.appendLog("[WARP-Matrix] 🔄 H2 پاسخ نداد ولی H3 موفق بود ($h3Peer)؛ حامل سایفون/تور به H3 تغییر کرد.")
+                            VpnStateStore.appendLog("[WARP-Matrix] 🔄 H2 پاسخ نداد ولی H3 موفق بود ($h3Peer)؛ حامل سایفون/تور و اسکن WG-over-MASQUE به H3 تغییر کرد.")
                             heavyWave.map { r ->
-                                if (!r.autoScan && (r.config.psiphon == "chain" || r.config.tor == "chain")) {
-                                    r.copy(
+                                when {
+                                    !r.autoScan && (r.config.psiphon == "chain" || r.config.tor == "chain") -> r.copy(
                                         waitSec = r.waitSec.coerceAtLeast(30),
                                         subtitle = "$h3Peer (H3) → ${if (r.config.tor == "chain") "Tor" else "Psiphon"}",
                                         config = r.config.copy(
@@ -1047,7 +1047,15 @@ object AetherConfigForge {
                                             layer1AetherTcpCleanIp = false
                                         )
                                     )
-                                } else r
+                                    r.autoScan && r.config.protocol == "wg-over-masque" -> r.copy(
+                                        subtitle = "شکار زنده تونل دولایه H3/QUIC روی ${r.config.selectedNodeLabel}",
+                                        config = r.config.copy(
+                                            transport = "h3",
+                                            layer1AetherTcpCleanIp = false
+                                        )
+                                    )
+                                    else -> r
+                                }
                             }
                         }
                         else -> heavyWave
