@@ -259,19 +259,12 @@ object CoreManager {
             val ssl = openSocks5TlsSocket(socksPort, host, port, readTimeoutMs)
             try {
                 val reqSb = StringBuilder()
-                reqSb.append("GET ").append(path).append(" HTTP/1.1
-")
-                reqSb.append("Host: ").append(host).append("
-")
-                reqSb.append("User-Agent: Soomali/15.0
-")
-                if (acceptJson) reqSb.append("Accept: application/vnd.github+json
-")
-                reqSb.append("Accept-Encoding: identity
-")
-                reqSb.append("Connection: close
-
-")
+                reqSb.append("GET ").append(path).append(" HTTP/1.1\r\n")
+                reqSb.append("Host: ").append(host).append("\r\n")
+                reqSb.append("User-Agent: Soomali/15.0\r\n")
+                if (acceptJson) reqSb.append("Accept: application/vnd.github+json\r\n")
+                reqSb.append("Accept-Encoding: identity\r\n")
+                reqSb.append("Connection: close\r\n\r\n")
                 ssl.getOutputStream().write(reqSb.toString().toByteArray(Charsets.US_ASCII))
                 ssl.getOutputStream().flush()
 
