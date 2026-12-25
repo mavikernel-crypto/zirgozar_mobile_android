@@ -19,7 +19,7 @@ import java.util.zip.ZipInputStream
 
 object CoreManager {
 
-    private const val MAX_API_BYTES = 131_072 // 128 KB
+    private const val MAX_API_BYTES = 1_048_576 // 1 MB (supports large multi-asset releases like sing-box & mihomo)
     private const val MAX_BINARY_BYTES = 85L * 1024L * 1024L // 85 MB
 
     data class CoreSpec(
@@ -470,7 +470,7 @@ object CoreManager {
         } catch (t: Throwable) {
             tmpArchive.delete()
             tmpBin.delete()
-            Pair(false, "خطا در بررسی/آپدیت ${spec.name}: ${t.message ?: "نامشخص"}")
+            Pair(false, "خطا در بررسی/آپدیت ${spec.name}: ${(t.message ?: "نامشخص").take(180)}")
         }
     }
 

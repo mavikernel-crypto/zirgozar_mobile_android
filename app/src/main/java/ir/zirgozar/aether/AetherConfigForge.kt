@@ -614,8 +614,9 @@ object AetherConfigForge {
                     id = "tour_autoscan_masque_h3",
                     title = "MASQUE H3 (اسکن زنده Turbo)",
                     subtitle = "شکار زنده IP تمیز QUIC/UDP روی $ispDisplayName",
-                    waitSec = 15,
+                    waitSec = 20,
                     config = cleanBase.copy(
+                        ip = "v4",
                         protocol = "masque",
                         transport = "h3",
                         scan = "turbo",
@@ -634,8 +635,9 @@ object AetherConfigForge {
                     id = "tour_autoscan_wg",
                     title = "WireGuard (اسکن زنده Turbo)",
                     subtitle = "شکار زنده اندپوینت UDP وایرگارد روی $ispDisplayName",
-                    waitSec = 16,
+                    waitSec = 22,
                     config = cleanBase.copy(
+                        ip = "v4",
                         protocol = "wg",
                         transport = "h3",
                         scan = "turbo",
@@ -653,8 +655,9 @@ object AetherConfigForge {
                     id = "tour_autoscan_wg_over_masque",
                     title = "WG روی MASQUE (اسکن زنده Turbo)",
                     subtitle = "شکار زنده تونل دولایه TCP/443 روی $ispDisplayName",
-                    waitSec = 18,
+                    waitSec = 22,
                     config = cleanBase.copy(
+                        ip = "v4",
                         protocol = "wg-over-masque",
                         transport = "h2",
                         scan = "turbo",
@@ -673,8 +676,9 @@ object AetherConfigForge {
                     id = "tour_autoscan_gool",
                     title = "Gool کلاسیک (اسکن زنده Turbo)",
                     subtitle = "شکار زنده دو لایه وایرگارد روی $ispDisplayName",
-                    waitSec = 18,
+                    waitSec = 24,
                     config = cleanBase.copy(
+                        ip = "v4",
                         protocol = "gool",
                         transport = "h3",
                         scan = "turbo",
@@ -692,8 +696,9 @@ object AetherConfigForge {
                     id = "tour_autoscan_mim",
                     title = "MASQUE دوبل MIM (اسکن زنده Turbo)",
                     subtitle = "شکار زنده دو لایه MASQUE H2 روی $ispDisplayName",
-                    waitSec = 18,
+                    waitSec = 22,
                     config = cleanBase.copy(
+                        ip = "v4",
                         protocol = "mim",
                         transport = "h2",
                         scan = "turbo",
@@ -1002,10 +1007,32 @@ object AetherConfigForge {
                     VpnStateStore.appendLog("[WARP-Matrix] ⚡ توقف زودهنگام: $fastWins مسیر سریع (≤${EARLY_EXIT_MAX_PING_MS}ms) تایید شد.")
                 } else if (running.get() && heavyWave.isNotEmpty()) {
                     // If Wave 1 already found fast direct WARP IPs, skip redundant live auto-scan and focus Wave 2 on Psiphon & Tor!
-                    val wave2Targets = if (!fullTournament && fastWins >= EARLY_EXIT_FAST_COUNT) {
-                        heavyWave.filter { !it.autoScan }
+                    val h2Won = foundList.any { it.config.protocol == "masque" && it.config.transport == "h2" }
+                    val bestH3Win = foundList
+                        .filter { it.config.protocol == "masque" && it.config.transport == "h3" }
+                        .minByOrNull { it.pingMs }
+                    val adaptedHeavy = if (!h2Won && bestH3Win != null) {
+                        val h3Peer = bestH3Win.endpoint.ifBlank { bestH3Win.config.peer }
+                        VpnStateStore.appendLog("[WARP-Matrix] 🔄 H2 پاسخ نداد ولی H3 موفق بود ($h3Peer)؛ حامل سایفون/تور به H3 تغییر کرد.")
+                        heavyWave.map { r ->
+                            if (!r.autoScan && (r.config.psiphon == "chain" || r.config.tor == "chain")) {
+                                r.copy(
+                                    subtitle = "$h3Peer (H3) → ${if (r.config.tor == "chain") "Tor" else "Psiphon"}",
+                                    config = r.config.copy(
+                                        transport = "h3",
+                                        peer = h3Peer,
+                                        layer1AetherTcpCleanIp = false
+                                    )
+                                )
+                            } else r
+                        }
                     } else {
                         heavyWave
+                    }
+                    val wave2Targets = if (!fullTournament && fastWins >= EARLY_EXIT_FAST_COUNT) {
+                        adaptedHeavy.filter { !it.autoScan }
+                    } else {
+                        adaptedHeavy
                     }
                     if (wave2Targets.isNotEmpty()) {
                         onProgress(
