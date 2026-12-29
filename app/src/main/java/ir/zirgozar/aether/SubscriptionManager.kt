@@ -622,43 +622,77 @@ object SubscriptionManager {
         return Pair(finalSorted.count { it.pingMs > 0 }, best)
     }
 
-    // Speed Benchmark (Mbps) through active tunnel using Cloudflare 2MB speed test endpoint
+    // Speed Benchmark (Mbps) through active tunnel with multi-mirror fallback (avoids Cloudflare 403 on Psiphon/Tor exits)
     fun runSpeedBenchmark(): JSONObject {
-        return try {
-            val t0 = SystemClock.elapsedRealtime()
-            val url = URL("https://speed.cloudflare.com/__down?bytes=2000000")
-            val conn = if (VpnStateStore.status == "CONNECTED") {
-                val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.XRAY_SOCKS_PORT))
-                url.openConnection(proxy) as HttpURLConnection
-            } else {
-                url.openConnection() as HttpURLConnection
-            }
-            conn.connectTimeout = 8000
-            conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Soomali/15.0")
-            var totalBytes = 0L
-            conn.inputStream.use { input ->
-                val buf = ByteArray(16384)
-                while (true) {
-                    val r = input.read(buf)
-                    if (r <= 0) break
-                    totalBytes += r
+        val mirrors = listOf(
+            "https://speed.cloudflare.com/__down?bytes=2000000",
+            "https://cachefly.cachefly.net/10mb.test",
+            "https://proof.ovh.net/files/10Mb.dat"
+        )
+        val maxBytes = 2_000_000L
+        var lastErr = "سرورهای تست سرعت پاسخ ندادند"
+        val useProxy = VpnStateStore.status == "CONNECTED" && ZirgozarVpnService.liveSocksPort > 0
+        val socksProxy = if (useProxy) {
+            java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ZirgozarVpnService.liveSocksPort))
+        } else {
+            null
+        }
+
+        for (mirrorUrl in mirrors) {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL(mirrorUrl)
+                conn = if (socksProxy != null) {
+                    url.openConnection(socksProxy) as HttpURLConnection
+                } else {
+                    url.openConnection() as HttpURLConnection
                 }
+                conn.connectTimeout = 8000
+                conn.readTimeout = 14000
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                )
+                conn.setRequestProperty("Range", "bytes=0-${maxBytes - 1}")
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    lastErr = "HTTP $code"
+                    conn.disconnect()
+                    continue
+                }
+                val t0 = SystemClock.elapsedRealtime()
+                var totalBytes = 0L
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(16384)
+                    while (totalBytes < maxBytes) {
+                        val toRead = minOf(buf.size.toLong(), maxBytes - totalBytes).toInt()
+                        val r = input.read(buf, 0, toRead)
+                        if (r <= 0) break
+                        totalBytes += r
+                    }
+                }
+                conn.disconnect()
+                if (totalBytes < 65_536L) {
+                    lastErr = "داده ناکافی ($totalBytes بایت)"
+                    continue
+                }
+                val dtSec = ((SystemClock.elapsedRealtime() - t0).coerceAtLeast(50L)) / 1000.0
+                val mbps = (totalBytes * 8.0) / (dtSec * 1_000_000.0)
+                return JSONObject().apply {
+                    put("ok", true)
+                    put("mbps", String.format(java.util.Locale.US, "%.1f", mbps))
+                    put("bytes", totalBytes)
+                    put("message", "سرعت واقعی دانلود تونل: ${String.format(java.util.Locale.US, "%.1f", mbps)} Mbps")
+                }
+            } catch (t: Throwable) {
+                lastErr = (t.message ?: t.javaClass.simpleName).take(100)
+                try { conn?.disconnect() } catch (_: Throwable) {}
             }
-            conn.disconnect()
-            val dtSec = ((SystemClock.elapsedRealtime() - t0).coerceAtLeast(50L)) / 1000.0
-            val mbps = (totalBytes * 8.0) / (dtSec * 1_000_000.0)
-            JSONObject().apply {
-                put("ok", true)
-                put("mbps", String.format(java.util.Locale.US, "%.1f", mbps))
-                put("bytes", totalBytes)
-                put("message", "سرعت واقعی دانلود تونل: ${String.format(java.util.Locale.US, "%.1f", mbps)} Mbps")
-            }
-        } catch (t: Throwable) {
-            JSONObject().apply {
-                put("ok", false)
-                put("message", "خطا در تست سرعت: ${t.message}")
-            }
+        }
+        return JSONObject().apply {
+            put("ok", false)
+            put("message", "خطا در تست سرعت: $lastErr")
         }
     }
 
